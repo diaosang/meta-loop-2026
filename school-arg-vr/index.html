@@ -1,0 +1,13 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>临江市第三中学 · 学生学习平台</title><style>body{font:14px Arial,"Microsoft YaHei",sans-serif;background:#e7edf2;color:#31516b;display:grid;place-items:center;min-height:90vh}.load{padding:24px 32px;background:#fff;border:1px solid #c8d5df;box-shadow:0 4px 20px #4563;max-width:420px;text-align:center}small{color:#82919c}</style></head><body><div class="load"><b>临江市第三中学 · 学生学习平台</b><p>正在载入校园档案与全景影像……</p><small>正在恢复本地资料，请稍候。</small></div><script>
+(async()=>{
+const get=async name=>(await fetch('./payload/'+name+'.txt')).text();
+const htmlParts=await Promise.all([get('html-01'),get('html-02'),get('html-03')]);
+const imageParts=await Promise.all([Promise.all([get('vr-classroom-01'),get('vr-classroom-02'),get('vr-classroom-03')]).then(a=>a.join('')),Promise.all([get('vr-corridor-01')]).then(a=>a.join('')),Promise.all([get('jumpscare-01'),get('jumpscare-02'),get('jumpscare-03')]).then(a=>a.join('')),Promise.all([get('student-xu-01')]).then(a=>a.join(''))]);
+const bytes=Uint8Array.from(atob(htmlParts.join('')),c=>c.charCodeAt(0));
+const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+let page=await new Response(stream).text();
+const names=["vr-classroom", "vr-corridor", "jumpscare", "student-xu"];
+names.forEach((name,i)=>{page=page.replaceAll('assets/'+name+'.webp','data:image/webp;base64,'+imageParts[i]);});
+document.open();document.write(page);document.close();
+})().catch(err=>{document.body.innerHTML='<div class="load"><b>页面载入失败</b><p>请通过 GitHub Pages 网址访问，并确认 payload 目录已完整上传。</p><small>'+String(err)+'</small></div>';});
+</script></body></html>
