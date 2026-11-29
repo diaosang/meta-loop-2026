@@ -2,11 +2,11 @@
 (async()=>{
 const get=async name=>(await fetch('./payload/'+name+'.txt')).text();
 const htmlParts=await Promise.all([get('html-01'),get('html-02'),get('html-03')]);
-const imageParts=await Promise.all([Promise.all([get('vr-classroom-01'),get('vr-classroom-02'),get('vr-classroom-03')]).then(a=>a.join('')),Promise.all([get('vr-corridor-01')]).then(a=>a.join('')),Promise.all([get('jumpscare-01'),get('jumpscare-02'),get('jumpscare-03')]).then(a=>a.join('')),Promise.all([get('student-xu-01')]).then(a=>a.join(''))]);
+const imageParts=await Promise.all([Promise.all([get('vr-classroom-01'),get('vr-classroom-02'),get('vr-classroom-03')]).then(a=>a.join('')),Promise.all([get('vr-corridor-01')]).then(a=>a.join('')),Promise.all([get('student-xu-01')]).then(a=>a.join(''))]);
 const bytes=Uint8Array.from(atob(htmlParts.join('')),c=>c.charCodeAt(0));
 const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
 let page=await new Response(stream).text();
-const names=["vr-classroom", "vr-corridor", "jumpscare", "student-xu"];
+const names=["vr-classroom", "vr-corridor", "student-xu"];
 names.forEach((name,i)=>{page=page.replaceAll('assets/'+name+'.webp','data:image/webp;base64,'+imageParts[i]);});
 document.open();document.write(page);document.close();
 })().catch(err=>{document.body.innerHTML='<div class="load"><b>页面载入失败</b><p>请通过 GitHub Pages 网址访问，并确认 payload 目录已完整上传。</p><small>'+String(err)+'</small></div>';});
