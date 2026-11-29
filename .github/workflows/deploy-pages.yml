@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "fengque-changge/**"
+      - "school-arg-vr/**"
       - ".github/workflows/deploy-pages.yml"
   workflow_dispatch:
 
