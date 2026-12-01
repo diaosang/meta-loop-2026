@@ -578,3 +578,101 @@ class LiangGame {
  }
 }
 if(typeof module!=='undefined')module.exports=LiangGame;
+
+/* 0.4.1 — 在原有治国玩法之上增加 NPC 自主生活；不替换原有任何系统。 */
+LiangGame.prototype.ensureLifeProfile = function(p){
+  if(!p || p.dead) return null;
+  if(!p.life){
+    const label=p.personality||'',traits={initiative:48,sociability:48,empathy:48,caution:48,ambition:48,attachment:48};
+    if(/温柔|细腻|体贴|慷慨/.test(label)){traits.empathy+=23;traits.attachment+=17;}
+    if(/清冷|寡言|孤僻/.test(label)){traits.sociability-=20;traits.caution+=18;}
+    if(/果决|强势|好胜/.test(label)){traits.initiative+=18;traits.ambition+=22;}
+    if(/圆滑|机敏|精明/.test(label)){traits.sociability+=12;traits.caution+=10;traits.ambition+=10;}
+    if(/守礼|谨慎|沉稳|克制/.test(label)){traits.caution+=24;traits.initiative-=7;}
+    for(const k of Object.keys(traits))traits[k]=this.clamp(traits[k]+this.int(-5,5));
+    const goalMap={
+      xu:['功成名就','求知创作'],jiang:['家族兴盛','功成名就'],xie:['自由自在','情感归属'],
+      ye:['家族兴盛','功成名就'],'ye-zhen':['家族兴盛','功成名就'],'ye-jin':['情感归属','求知创作'],
+      lu:['功成名就','自由自在'],pei:['求知创作','功成名就'],shen:['功成名就','安稳一生']
+    };
+    const goals=goalMap[p.id]||[p.hobby==='经史'?'求知创作':this.pick(['安稳一生','自由自在','家族兴盛']),this.pick(['情感归属','求知创作','功成名就'])];
+    p.life={traits,goal:goals[0],secondaryGoal:goals[1],mood:60,stress:12,progress:0,lastAction:'',repeat:0,memories:[],decision:null};
+  }
+  p.life.traits=p.life.traits||{};p.life.memories=p.life.memories||[];
+  p.life.mood=this.clamp(p.life.mood??60);p.life.stress=this.clamp(p.life.stress??12);
+  return p.life;
+};
+LiangGame.prototype.autonomousLives = function(){
+  this.s.lifeChronicle=this.s.lifeChronicle||[];
+  const living=this.alive().filter(p=>!p.dead),highlights=[];
+  for(const p of living){
+    const life=this.ensureLifeProfile(p);if(!life)continue;
+    const t=life.traits;
+    const pool=this.alive().filter(q=>q.id!==p.id&&!q.dead);
+    const kin=pool.filter(q=>this.related(p.id,q.id)||p.spouse===q.id);
+    const eligible=pool.filter(q=>q.age>=18&&p.age>=18&&!p.consort&&!q.consort&&!p.spouse&&!q.spouse&&!this.related(p.id,q.id));
+    const targetPool=pool.filter(q=>!this.related(p.id,q.id));
+    const target=targetPool.length?this.pick(targetPool):null;
+    const bond=target?this.bond(p.id,target.id):{friend:0,love:0,label:'相识'};
+    const actions=[];
+    const add=(id,label,weight,reason=[])=>{if(weight>0)actions.push({id,label,weight,reason});};
+    const goalWeight=life.goal==='功成名就'?t.ambition*.12+t.initiative*.06:life.goal==='家族兴盛'?t.attachment*.09:life.goal==='情感归属'?t.attachment*.13+t.empathy*.06:life.goal==='自由自在'?t.initiative*.07+(100-t.caution)*.07:life.goal==='求知创作'?(p.hobby==='经史'||p.hobby==='笔墨'?16:8):t.caution*.1;
+    add('pursue','为人生抱负做准备',4+goalWeight+t.initiative*.035,['人生抱负','主动性']);
+    add('hobby','做自己喜欢的事',5+(p.hobby?5:0)+t.caution*.025+life.stress*.045,['个人喜好','当前压力']);
+    add('rest','暂时歇一歇',2+life.stress*.18+(100-life.mood)*.04+t.caution*.025,['压力','情绪']);
+    if(p.age<18)add('study','读书或学习',7+t.ambition*.07+t.caution*.035,['年龄阶段']);
+    else if(p.office&&p.office!=='候补官员'&&p.office!=='地方士人'&&p.office!=='闲居')add('duty','处理手头事务',4+t.ambition*.07+t.caution*.04,['身份职责','抱负']);
+    if(kin.length)add('family','探望家人',3+t.attachment*.085+t.empathy*.05,['亲缘','依恋倾向']);
+    if(target){
+      const r=this.bond(p.id,target.id);
+      add('visit','主动拜访某人',2+t.sociability*.105+t.attachment*.05+r.friend*.025,['社交性','双方交情']);
+      add('letter','写信问候',1+t.attachment*.095+t.empathy*.05+r.friend*.03,['依恋倾向','共情度']);
+      if(r.friend<0)add('reconcile','试着修复关系',2+t.empathy*.1+t.attachment*.06+Math.abs(r.friend)*.035,['共情度','旧怨']);
+      if(r.friend<-12||life.stress>65)add('avoid','暂时回避某人',1+t.caution*.08+Math.abs(Math.min(0,r.friend))*.04,['谨慎度','关系压力']);
+      if(r.friend<-5||life.stress>48)add('argue','因旧事发生争执',.5+t.ambition*.02+life.stress*.04+Math.abs(Math.min(0,r.friend))*.025,['争胜心','旧怨']);
+      if(eligible.some(q=>q.id===target.id))add('romance','试探一段亲近关系',1+t.attachment*.055+t.sociability*.025+Math.max(0,r.friend)*.06+(this.bond(target.id,p.id).friend>0?3:0),['依恋倾向','关系基础']);
+    }
+    for(const a of actions)if(a.id===life.lastAction)a.weight*=Math.max(.2,.45/(1+life.repeat*.75));
+    const total=actions.reduce((n,a)=>n+a.weight,0);if(!total)continue;
+    let roll=this.rand()*total,chosen=actions[actions.length-1];
+    for(const a of actions){roll-=a.weight;if(roll<=0){chosen=a;break;}}
+    life.decision={turn:this.s.turn,action:chosen.id,label:chosen.label,reasons:chosen.reason,probability:chosen.weight/total};
+    const q=target;let line='';
+    switch(chosen.id){
+      case'pursue': life.progress=this.clamp(life.progress+this.int(4,9)+t.ambition*.025);life.stress=this.clamp(life.stress+2);line=p.name+'为“'+life.goal+'”忙了一阵，把搁置许久的计划重新写了下来。';break;
+      case'hobby': life.stress=this.clamp(life.stress-8);life.mood=this.clamp(life.mood+5);if(p.hobby==='骑射')p.military=this.clamp((p.military||0)+1);else if(p.hobby==='琴艺'||p.hobby==='花草')p.art=this.clamp((p.art||0)+1);else p.literature=this.clamp((p.literature||0)+1);line=p.name+'忙完手头的事，抽空'+({笔墨:'写了几页字',经史:'翻了半卷旧书',琴艺:'独自试了新曲',弈棋:'摆了一局棋',骑射:'去校场练了几箭',花草:'修剪了窗边花木',商道:'核了几笔旧账',小动物:'给院里的猫添了些吃食',戏曲:'听了一折旧戏',烹茶:'煮了一壶新茶'}[p.hobby]||'做了些喜欢的事')+'。';break;
+      case'rest': life.stress=this.clamp(life.stress-12);life.mood=this.clamp(life.mood+4);line=p.name+'推掉一桩不急的邀约，在住处安静待了一日。';break;
+      case'study': life.progress=this.clamp(life.progress+5);p.literature=this.clamp((p.literature||0)+1);line=p.name+'在书案前坐了大半日，把前几日没弄懂的问题重新查了一遍。';break;
+      case'duty': life.progress=this.clamp(life.progress+4);life.stress=this.clamp(life.stress+3);if(p.admin!==undefined)p.admin=this.clamp(p.admin+1);line=p.name+'把手头差事逐件理清，最后一份文书送出去时，天已经暗了。';break;
+      case'family': if(q){this.changeBond(p.id,q.id,2,0,'亲属');line=p.name+'去看了家人'+q.name+'。本来只说坐一会儿，临走时又替对方把一件小事办妥了。';}break;
+      case'visit': if(q){this.changeBond(p.id,q.id,3,0,'相识');line=p.name+'去拜访'+q.name+'，谈起近况，散场时又多留了一会儿。';}break;
+      case'letter': if(q){this.changeBond(p.id,q.id,2,0,'旧识');line=p.name+'给'+q.name+'写了一封信。信里说的都是近来琐事，真正想问的那句话，却在落笔前又删掉了。';}break;
+      case'reconcile': if(q){this.changeBond(p.id,q.id,5,0,'和解中');line=p.name+'终于主动找'+q.name+'说了几句话。两人没有立刻和好，但僵着的场面松动了一些。';}break;
+      case'avoid': if(q){this.changeBond(p.id,q.id,-1,0,'疏远');line=p.name+'听说'+q.name+'也在场，便改了原定的行程。';}break;
+      case'argue': if(q){this.changeBond(p.id,q.id,-6,0,'有嫌隙');life.mood=this.clamp(life.mood-7);line=p.name+'与'+q.name+'因为一件没说清的旧事起了争执，散场后谁也没先回头。';}break;
+      case'romance': if(q){this.changeBond(p.id,q.id,3,5,'心意渐近');line=p.name+'找了个由头与'+q.name+'多说了几句话。旁人没觉得有什么不同，只有他自己记了很久。';}break;
+    }
+    if(!line)continue;
+    if(life.lastAction===chosen.id)life.repeat++;else life.repeat=0;life.lastAction=chosen.id;
+    life.memories.unshift({turn:this.s.turn,text:line,action:chosen.id});life.memories=life.memories.slice(0,16);
+    this.record(p,line);
+    if(this.rand()<.025)highlights.push(line);
+  }
+  for(const p of this.alive()){
+    const l=this.ensureLifeProfile(p);if(!l)continue;
+    l.stress=this.clamp(l.stress-2);l.mood=this.clamp(l.mood+(l.mood<55?2:-1));
+  }
+  if(highlights.length){
+    const text=highlights.slice(0,4).join(' ');
+    this.s.lifeChronicle.unshift({turn:this.s.turn,date:this.date(),text});
+    this.s.lifeChronicle=this.s.lifeChronicle.slice(0,80);
+    this.log('人间近况：'+text,'world');
+  }
+  return living.length;
+};
+const __oldNextTurnLife=LiangGame.prototype.nextTurn;
+LiangGame.prototype.nextTurn=function(){
+  const result=__oldNextTurnLife.call(this);
+  if(result&&result.ok)this.autonomousLives();
+  return result;
+};
