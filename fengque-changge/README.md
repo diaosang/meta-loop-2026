@@ -12,7 +12,7 @@
 
 ## 打开游戏
 
-在线试玩：https://diaosang.github.io/meta-loop-2026/fengque-changge/?v=0.3.0 。离线可下载 liang-palace-0.3.0.zip，用 Edge / Chrome 打开 play.html，或打开「梁宫-直接游玩.html」。
+在线试玩：https://diaosang.github.io/meta-loop-2026/fengque-changge/ 。离线可下载 liang-palace-0.3.0.zip，用 Edge / Chrome 打开 play.html，或打开「梁宫-直接游玩.html」。
 也可以双击本目录 index.html。开发预览地址为 http://127.0.0.1:8877/ ，仅在本机预览服务运行期间有效。
 建议屏幕 1920×1080、浏览器缩放 100%，按 F11 可全屏。不同入口、浏览器的自动存档可能独立，可通过导出／导入转移。
 
