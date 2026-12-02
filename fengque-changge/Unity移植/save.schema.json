@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Fengque Unity Save Snapshot v1",
+  "type": "object",
+  "required": ["schemaVersion", "turn", "phase", "randomSeed", "resources", "regions", "countries", "characters", "stories", "logs"],
+  "properties": {
+    "schemaVersion": {"type": "integer", "minimum": 1},
+    "turn": {"type": "integer", "minimum": 0},
+    "phase": {"enum": ["court", "private"]},
+    "randomSeed": {"type": "integer"},
+    "resources": {"type": "object"},
+    "regions": {"type": "array", "items": {"type": "object", "required": ["id", "name", "ownerId"]}},
+    "countries": {"type": "array", "items": {"type": "object", "required": ["id", "name"]}},
+    "characters": {"type": "array", "items": {"type": "object", "required": ["id", "name"]}},
+    "stories": {"type": "array", "items": {"type": "object", "required": ["id", "definitionId", "stage"]}},
+    "logs": {"type": "array", "items": {"type": "object", "required": ["id", "turn", "text"]}}
+  },
+  "additionalProperties": false
+}
