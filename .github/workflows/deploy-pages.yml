@@ -35,7 +35,6 @@ jobs:
         run: |
           test -s fengque-changge/index.html
           node fengque-changge/tests/engine.cjs
-          node fengque-changge/tests/chronicle.cjs
 
       - name: Upload game files
         uses: actions/upload-pages-artifact@v4

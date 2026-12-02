@@ -1,70 +1,15 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f3efe4">
-  <meta name="description" content="以女帝的身份见证梁宫众人的相识、离别，与一代代延续的家族故事。">
-  <title>梁宫 · 凤阙长歌｜人间纪事</title>
-  <link rel="stylesheet" href="chronicle/chronicle.css?v=1">
-  <script defer src="art.js?v=0.3.0"></script>
-  <script defer src="chronicle/simulation.js?v=1"></script>
-  <script defer src="chronicle/web.js?v=1"></script>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#263f39">
+  <title>梁宫 · 凤阙长歌</title>
+  <link rel="stylesheet" href="style.css?v=0.3.0">
+  <script defer src="data.js?v=0.3.0"></script><script defer src="dialogues.js?v=0.3.0"></script><script defer src="engine.js?v=0.4.1"></script><script defer src="art.js?v=0.3.0"></script><script defer src="app.js?v=0.4.1"></script>
 </head>
 <body>
-  <header class="masthead">
-    <div class="mast-inner">
-      <a class="brand" href="./"><span class="seal" aria-hidden="true">梁</span><span>凤阙长歌<small>梁宫 · 群像人生模拟</small></span></a>
-      <nav aria-label="游戏界面">
-        <button id="chronicleTab" aria-current="page">世界纪事</button>
-        <button id="peopleTab">人物与家族</button>
-      </nav>
-      <div class="tools"><span id="saveStatus">载入中</span><button class="plain" id="helpButton">玩法</button><button class="plain" id="saveButton">存档</button></div>
-    </div>
-  </header>
-  <main class="layout">
-    <div class="main-view">
-      <section id="chronicleView" hidden>
-        <div class="page-heading">
-          <div><div id="season" class="kicker"></div><h1>世界纪事</h1></div>
-          <button class="primary" id="advance">推进一月 <span aria-hidden="true">→</span></button>
-        </div>
-        <article class="hero" id="hero" aria-labelledby="heroTitle">
-          <div class="hero-art" id="heroArt" aria-hidden="true"></div>
-          <div class="hero-content">
-            <p class="hero-location" id="heroLocation"></p>
-            <h2 id="heroTitle"></h2>
-            <p class="hero-text" id="heroText"></p>
-            <button id="heroButton" class="hero-button">翻阅此事 <span aria-hidden="true">↗</span></button>
-          </div>
-        </article>
-        <div class="section-heading"><h2>本月见闻</h2><span id="eventCount"></span></div>
-        <div class="event-grid" id="eventGrid"></div>
-        <div class="section-heading"><h2>宫中日常</h2><button id="historyButton" class="text-button">历月纪事 →</button></div>
-        <div id="noteList" class="notes"></div>
-      </section>
-      <section id="peopleView" hidden>
-        <div class="page-heading">
-          <div><div class="kicker" id="peopleCount"></div><h1>人物与家族</h1></div>
-          <button class="primary" id="createPerson">新添人物 <span aria-hidden="true">＋</span></button>
-        </div>
-        <div class="section-heading"><h2>人物图鉴</h2><label class="filter">人物范围 <select id="peopleFilter"><option value="living">在世</option><option value="all">全部</option><option value="remembered">已故</option></select></label></div>
-        <div id="personGrid" class="person-grid"></div>
-        <div id="familyDetail"></div>
-      </section>
-      <section id="loadError" hidden><h1>暂时无法载入游戏</h1><p>请刷新页面，或打开旧版经营入口。</p><a href="legacy.html">旧版经营</a></section>
-    </div>
-    <aside id="profile" class="profile" aria-label="人物档案" hidden></aside>
-  </main>
-  <footer class="footer"><span>凤阙长歌 · 人间纪事</span><a href="legacy.html" id="legacyLink">旧版经营 ↗</a></footer>
-  <dialog id="dialog" aria-labelledby="dialogTitle">
-    <div class="dialog-inner">
-      <div class="dialog-top"><p class="kicker" id="dialogKicker"></p><button class="plain" id="dialogClose" aria-label="关闭弹窗">关闭 ×</button></div>
-      <h2 id="dialogTitle"></h2>
-      <div id="dialogBody"></div>
-    </div>
-  </dialog>
+  <div id="app"></div>
+  <div id="modal-root"></div>
   <div id="toast" role="status"></div>
-  <noscript>请启用 JavaScript 后游玩。</noscript>
-</body>
-</html>
+  <noscript>请在浏览器中启用 JavaScript 后游玩。</noscript>
+</body></html>
