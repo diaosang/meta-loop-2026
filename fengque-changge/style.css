@@ -32,3 +32,62 @@
 .incident-card{padding:12px 14px}.incident-card h3{margin:4px 0}.incident-choices{margin-top:8px}.incident-card .incident-choice{padding:8px 10px}
 @media(min-width:1700px){.nav-item b{font-size:24px}.desk{padding:20px 34px}}
 #toast .note-name,.modal-action-feedback .note-name{color:#f4d58a;font-weight:700}
+
+/* 0.5.0 compact layout: keep game systems, reduce persistent UI noise. */
+#app{min-width:0}
+.layout{grid-template-columns:238px minmax(0,1fr)}
+.main{grid-template-rows:minmax(280px,1fr) 288px 78px}
+.resource:nth-child(3){display:none}
+.rightbar{display:none!important}
+.rightbar.mobile-open{display:flex!important;position:fixed;z-index:18;right:16px;top:104px;bottom:18px;width:min(380px,calc(100vw - 32px));padding:22px;background:#eeeddf;border:1px solid var(--line);box-shadow:0 16px 46px #243b3538}
+.simple-navbar{align-items:stretch;gap:7px;padding:10px 16px}
+.simple-navbar .nav-item{min-width:0;min-height:54px;border:1px solid transparent;border-radius:9px;padding:7px 10px;flex:1}
+.simple-navbar .nav-item b{font-size:17px;letter-spacing:1px}
+.simple-navbar .nav-item small{font-size:9px;letter-spacing:0;line-height:1.35;text-align:center}
+.simple-navbar .nav-item.active{border-color:#bdc5aa;border-radius:9px;background:#dfe4d2;box-shadow:inset 0 -2px var(--gold)}
+.more-menu-btn{min-width:104px;border:1px solid #c6c9b1;background:#f4f1e3;color:#586d58;padding:8px 14px;font-size:12px}
+.quick-menu-intro{font-size:12px;line-height:1.9;color:var(--muted);margin:0 0 16px}
+.quick-menu-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.quick-menu-card{min-width:0;border:1px solid var(--line);background:#f7f5e9;padding:14px;border-radius:10px}
+.quick-menu-card p{font-size:11px;line-height:1.8;color:var(--muted);margin:8px 0 0}
+.shortcut-button{width:100%;text-align:left;border:0;border-bottom:1px solid #d7d8c5;border-radius:0;background:transparent;color:#405f4e;padding:3px 0 10px;font-size:14px;font-family:var(--serif)}
+.shortcut-button:hover{background:transparent;color:#99784c}
+.leftbar{padding:20px 17px 15px}
+.leftbar .side-label{margin:16px 0 10px}
+.leftbar .minister{padding-bottom:12px;margin-bottom:12px}
+.leftbar .quote{font-size:11px;line-height:1.75}
+.desk{padding:20px 25px 16px}
+.topbar .brand small{letter-spacing:2px}
+@media(max-width:1250px){
+  .layout{grid-template-columns:200px minmax(0,1fr)}
+  .topbar{gap:12px;padding:0 16px}
+  .resources{gap:12px}
+  .quick-menu-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .main{grid-template-rows:minmax(260px,1fr) 288px 78px}
+}
+@media(max-width:900px){
+  body{overflow:auto}
+  #app{height:auto;min-height:100dvh}
+  .layout{display:block}
+  .leftbar{display:none}
+  .main{min-height:900px;grid-template-rows:360px 300px auto}
+  .topbar{flex-wrap:wrap;height:auto;min-height:92px;padding:12px 14px}
+  .date-block{min-width:120px}
+  .resources{flex:1;justify-content:flex-start}
+  .simple-navbar{position:sticky;bottom:0;z-index:12;flex-wrap:wrap;background:#e9ead8}
+  .simple-navbar .nav-item{flex:1 1 18%;min-height:48px}
+  .statusbar{flex-wrap:wrap;gap:8px;padding:10px 14px}
+  .rightbar.mobile-open{top:12px;bottom:12px;right:12px;width:calc(100vw - 24px)}
+  .quick-menu-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:520px){
+  .quick-menu-grid{grid-template-columns:1fr}
+  .top-actions{margin-left:auto}
+  .main{min-height:980px;grid-template-rows:340px 360px auto}
+  .map-top{left:14px;right:14px}
+  .map-title h2{font-size:20px;letter-spacing:3px}
+  .map-tag{font-size:9px;padding:6px 8px}
+  .country-jumps{left:14px;top:82px;max-width:90%}
+  .navbar .end-turn{margin-left:0;min-width:90px}
+}
+
