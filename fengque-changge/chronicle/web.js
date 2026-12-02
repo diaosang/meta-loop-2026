@@ -5,10 +5,10 @@
   const esc = value => String(value ?? '').replace(/[&<>"']/g, char =>
     ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
   const key = 'liang-palace-chronicle-v1';
-  const labels = {daily:'日常生活',relation:'人际关系',ambition:'人生抱负',life:'人生节点',surprise:'意外故事'};
+  const labels = {daily:'日常生活',relation:'人际关系',ambition:'人生抱负',life:'人生节点',surprise:'意外故事',agenda:'御前安排'};
   const months = ['正月','二月','三月','四月','五月','六月','七月','八月','九月','十月','冬月','腊月'];
   const seasons = ['春','夏','秋','冬'];
-  const dataURL = new URL('chronicle/game-data.json',document.baseURI);
+  const dataURL = new URL('chronicle/game-data.json?v=2',document.baseURI);
   const newSeed = () => globalThis.crypto.getRandomValues(new Uint32Array(1))[0] || 1;
   const dialog = $('dialog');
   let data, game, selected, view = 'chronicle', timer, dialogOrigin;
@@ -85,6 +85,61 @@
     }).join('') || empty('本月暂无可介入的故事。');
     const notes = game.state.notes.filter(note => note.turn === game.state.turn).slice(0,6);
     $('noteList').innerHTML = notes.map(note => noteMarkup(note)).join('') || empty('宫中暂无新记。');
+    renderAgenda();
+  }
+
+  function agendaStep(step) {
+    const changes = [['亲近',step.affinity],['信任',step.trust],['抱负进度',step.progress]]
+      .filter(([,value]) => value).map(([name,value]) => `${name} ${value > 0 ? '+' : ''}${value}`);
+    return `<p>${esc(step.text)}${changes.length ? `<small>${changes.join(' · ')}</small>` : ''}</p>`;
+  }
+
+  function renderAgenda() {
+    const ledger = game.state.agenda;
+    const record = game.activeAgenda();
+    const used = ledger.actionTurn === game.state.turn;
+    const ended = ledger.cases.filter(item => item.outcome).slice().reverse();
+    const results = ended.length ? `<details class="agenda-history"><summary>已办事项（${ended.length}）</summary>
+      ${ended.map(item => `<button class="text-button" data-agenda-record="${esc(item.id)}">${esc(game.agendas[item.id].title)} →</button>`).join('')}
+    </details>` : '';
+    let body;
+    if (record) {
+      const agenda = game.agendas[record.id];
+      const month = game.state.turn - record.start + 1;
+      const latest = record.history.at(-1);
+      body = `<h3>${esc(agenda.title)}</h3><p class="agenda-description">${esc(agenda.brief)}</p>
+        ${latest ? `<div class="agenda-feedback" role="status">${agendaStep(latest)}</div>` : ''}
+        <div class="agenda-options">${game.agendaOptions().map(option => `<button class="agenda-option" data-agenda-action="${option.kind}">
+          <span><strong>${esc(option.label)}</strong><small>${esc(option.detail)}</small></span>
+          <span class="agenda-odds">${option.kind === 'prepare' ? '筹备' : '应允 ' + option.chance + '%'}</span>
+        </button>`).join('')}</div>
+        ${used ? `<p class="agenda-limit">${month === 3 ? '本月已安排。推进后，此事将告一段落。' : '本月已安排。推进一月后可继续。'}</p>` : ''}`;
+    } else {
+      const available = game.agendaAvailable();
+      const latest = ended[0]?.history.at(-1);
+      const message = available.length ? '选一桩想管的事。你有三个月，每月可做一次安排。'
+        : '可追踪的事项都已告一段落。';
+      body = `<div class="agenda-intro"><p>${message}</p>
+        ${available.length && !used ? '<button class="primary" id="chooseAgenda">挑一件事 →</button>' : ''}
+        ${used && available.length ? '<small>本月已安排</small>' : ''}
+      </div>${latest ? `<div class="agenda-feedback" role="status">${agendaStep(latest)}</div>` : ''}`;
+    }
+    $('agenda').innerHTML = `<div class="agenda-heading"><h2 id="agendaTitle">御前安排</h2>
+      ${record ? `<span>第 ${game.state.turn - record.start + 1} / 3 月${record.prepared ? ' · 已铺垫' : ''}</span>` : ''}
+      </div>${body}${results}`;
+  }
+
+  function selectAgenda() {
+    const choices = game.agendaAvailable().map(agenda => `<button class="choice agenda-pick" data-new-agenda="${esc(agenda.id)}">
+      <strong>${esc(agenda.title)}</strong><span>${esc(agenda.brief)}</span></button>`);
+    showDialog('挑一件事','御前安排',`<div class="choices">${choices.join('')}</div>`);
+  }
+
+  function showAgendaRecord(id) {
+    const record = game.state.agenda.cases.find(item => item.id === id && item.outcome);
+    if (!record) return;
+    showDialog(game.agendas[id].title,'已办事项',record.history.map(step => `<div class="story">
+      <small>${esc(date(step.turn))}</small>${agendaStep(step)}</div>`).join(''));
   }
 
   function noteMarkup(note, dated = false) {
@@ -234,7 +289,18 @@
     if (!PalaceChronicle.validSave(save,data.version)) return false;
     const ids = new Set(save.people.map(p => p.id));
     const numeric = value => typeof value === 'number' && Number.isFinite(value);
-    return ids.size === save.people.length &&
+    const ledger = save.agenda;
+    const validLedger = ledger === undefined || ledger && Number.isInteger(ledger.actionTurn) &&
+      ledger.actionTurn <= save.turn && Array.isArray(ledger.cases) &&
+      ledger.cases.every(item => item && data.agendas.some(agenda => agenda.id === item.id) &&
+        Number.isInteger(item.start) && item.start <= save.turn && typeof item.prepared === 'boolean' &&
+        ['','ask','press','expired','ended'].includes(item.outcome) &&
+        (item.followUp === null || Number.isInteger(item.followUp) && ['ask','press'].includes(item.outcome)) &&
+        Array.isArray(item.history) && item.history.every(step => step &&
+          Number.isInteger(step.turn) && typeof step.text === 'string' &&
+          [step.affinity,step.trust,step.progress].every(value => value === undefined || numeric(value)))) &&
+      (ledger.active === '' || ledger.cases.some(item => item.id === ledger.active && !item.outcome));
+    return validLedger && ids.size === save.people.length &&
       save.people.every(p => [p.startAge,p.joined,p.health,p.mood,p.progress,p.endowments].every(numeric) &&
         [p.primary,p.secondary].every(selectAmbition) &&
         p.parents.every(id => ids.has(id) && id !== p.id) &&
@@ -296,6 +362,7 @@
     alertStatus(`已推进至${date()}`);
   });
   $('helpButton').addEventListener('click',() => showDialog('女帝如何观局','玩法',
+    '<p>在「御前安排」挑一件想管的事。三个月内，每月可以做一次安排。先铺垫能提高应允机会，直接下旨可以争取时机，也可能伤及信任。</p>' +
     '<p>每推进一月，众人会按自己的性格、抱负、喜好和处境行动。日常写入宫簿，值得留意的事会出现在「本月见闻」。</p>' +
     '<p>翻阅事件时，可以安排见面、问明旧事，或留待他们自行处理。人物会按自己的性格与交情回应。推进时，待阅事件会按旁观选项记入纪事。</p>' +
     '<p>在「人物与家族」可以查阅关系与家谱，也可以新添人物。同伴的相识、婚育、离世与继承会随月份推进发生。</p>'));
@@ -313,6 +380,19 @@
     const button = event.target.closest('button');
     if (!button) return;
     if (button.dataset.entry) openEntry(Number(button.dataset.entry));
+    if (button.id === 'chooseAgenda') selectAgenda();
+    if (button.dataset.agendaRecord) showAgendaRecord(button.dataset.agendaRecord);
+    if (button.dataset.newAgenda && game.beginAgenda(button.dataset.newAgenda)) {
+      renderAgenda();
+      persist();
+      dialogOrigin = $('agenda').querySelector('.agenda-option');
+      dialog.close();
+    }
+    if (button.dataset.agendaAction && game.takeAgendaAction(button.dataset.agendaAction)) {
+      render();
+      persist();
+      $('advance').focus({preventScroll:true});
+    }
     if (button.dataset.view) changeView(button.dataset.view);
     if (button.dataset.person) {
       selected = button.dataset.person;

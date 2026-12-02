@@ -8,6 +8,7 @@
 | --- | --- |
 | game-data.json 的 people、ambitions、scenes | 人物、抱负、地点定义。直接导入 JSON，或在编辑器生成 ScriptableObject |
 | game-data.json 的 actions、events、choiceSets | 行为权重、事件文案和数值效果。表项之间通过稳定字符串 ID 引用 |
+| game-data.json 的 agendas | 御前安排的当事人、各方式的意愿基准、数值变化及后续文案 |
 | simulation.js | 纯规则参考实现。移植为纯 C# 类，在 Edit Mode 测试中独立运行 |
 | web.js 与 chronicle.css | 网页层。Unity 中用 UI Toolkit 或 uGUI 绑定世界纪事、人物档案、家谱和事件弹窗 |
 | 浏览器导出的 JSON | 运行时存档。Unity 中可保存到 Application.persistentDataPath |
@@ -20,6 +21,7 @@
 3. 关系中的 a 和 b 为无向人物边。affinity 表示亲近程度，trust 表示信任。parents、spouse、partnerHistory 用人物 ID 串起家谱。joined、died、turn、cooldowns 的单位都是回合，一个回合对应一月。
 4. 事件采用 template、actors、turn、text、result、choice、accepted。用模板里的 {A}、{B}、{C} 置换参与人名。由事件结果更新关系、记忆与家产，再渲染故事文本。接入叙事生成时，给生成器传入已结算的人物状态和结果。
 5. 保存 version、rng、角色与家族、关系、事件和冷却状态。配表版本和存档结构分开管理，网页旧经营模式的存档使用独立入口。若用 Unity JsonUtility 导入，需把存档中的 cooldowns 字典转成键值列表，或为这部分使用支持字典的序列化器。
+6. 御前安排通过 beginAgenda(id) 开办、agendaOptions() 读取当前机会、takeAgendaAction(kind) 结算。agenda 存档节点保存当前事项、当月是否已行动和各事项历史。旧存档缺少这个节点时补上空状态。月份推进负责到期与次月后续。
 
 ## 随机数与对照测试
 
