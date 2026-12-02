@@ -6,17 +6,14 @@ class PalaceChronicle {
     this.templates = Object.fromEntries(data.events.map(event => [event.id, event]));
     this.actions = Object.fromEntries(data.actions.map(action => [action.id, action]));
     this.choiceSets = Object.fromEntries(data.choiceSets.map(set => [set.id, set.choices]));
-    this.agendas = Object.fromEntries(data.agendas.map(agenda => [agenda.id,agenda]));
     if (save) {
       this.state = save;
-      this.state.agenda ??= {active:'', actionTurn:-1, cases:[]};
       return;
     }
     this.state = {
       version: data.version, turn: 0, rng: (seed >>> 0) || 1, nextPerson: 1, nextEntry: 1,
       people: data.people.map(person => this.makePerson(person, 0)),
       relations: structuredClone(data.relations), entries: [], notes: [], cooldowns: {},
-      agenda: {active:'', actionTurn:-1, cases:[]},
       families: [...new Set(data.people.map(person => person.clan))].map(clan => ({
         clan, wealth: 40, renown: 20, heir: '', legacies: []
       }))
@@ -167,112 +164,6 @@ class PalaceChronicle {
       list.length = Math.min(list.length,12);
     }
     if (entry.template === 'secret' && b) b.secretKnown = true;
-  }
-
-  agendaAvailable() {
-    return this.data.agendas.filter(agenda =>
-      agenda.actors.every(id => this.byId(id)?.alive) &&
-      !this.state.agenda.cases.some(record => record.id === agenda.id));
-  }
-
-  activeAgenda() {
-    const ledger = this.state.agenda;
-    return ledger.cases.find(record => record.id === ledger.active);
-  }
-
-  beginAgenda(id) {
-    const ledger = this.state.agenda;
-    if (ledger.active || ledger.actionTurn === this.state.turn ||
-        !this.agendaAvailable().some(agenda => agenda.id === id)) return null;
-    const record = {id, start:this.state.turn, prepared:false, outcome:'', followUp:null, history:[]};
-    ledger.active = id;
-    ledger.cases.push(record);
-    return record;
-  }
-
-  agendaOptions() {
-    const record = this.activeAgenda();
-    if (!record || this.state.agenda.actionTurn === this.state.turn) return [];
-    const agenda = this.agendas[record.id];
-    const [a,b] = agenda.actors.map(id => this.byId(id));
-    if (!a?.alive || !b?.alive) return [];
-    const edge = this.relation(a.id,b.id);
-    const willingness = (edge.trust - 50) * .48 + (a.traits[0] - 50) * .12 -
-      (b.traits[3] - 50) * .29 + (b.traits[2] - 50) * .12 + b.mood * agenda.moodWeight;
-    const preparation = record.prepared ? 25 : 0;
-    return (record.prepared ? ['ask','press'] : ['prepare','ask','press']).map(kind => {
-      const action = agenda[kind];
-      const chance = kind === 'prepare' ? 100 :
-        PalaceChronicle.clamp(Math.round(action.chance + willingness + preparation),8,98);
-      return {kind,label:action.label,detail:action.detail,chance};
-    });
-  }
-
-  takeAgendaAction(kind) {
-    const option = this.agendaOptions().find(item => item.kind === kind);
-    if (!option) return null;
-    const record = this.activeAgenda();
-    const agenda = this.agendas[record.id];
-    const [a,b] = agenda.actors.map(id => this.byId(id));
-    const action = agenda[kind];
-    const edge = this.relation(a.id,b.id,true);
-    const before = [edge.affinity,edge.trust,a.progress];
-    const accepted = option.chance === 100 || this.random() * 100 < option.chance;
-    const text = kind === 'prepare' ? action.text : accepted ? action.accepted : action.refused;
-    this.state.agenda.actionTurn = this.state.turn;
-    if (accepted) {
-      this.changeRelation(edge,action.affinity,action.trust);
-      b.mood = PalaceChronicle.clamp(b.mood + action.mood,-50,50);
-      a.progress = PalaceChronicle.clamp(a.progress + action.progress);
-      if (kind === 'prepare') record.prepared = true;
-      else {
-        this.endAgenda(record,kind);
-        record.followUp = this.state.turn + 1;
-        const family = this.family(a.clan);
-        family.renown = Math.max(0,family.renown + (action.renown ?? 0));
-        if (action.heirloom) this.archive({text:action.heirloom,actors:agenda.actors},a,b);
-      }
-    } else {
-      this.changeRelation(edge,0,kind === 'press' ? -7 : 0);
-      b.mood = PalaceChronicle.clamp(b.mood - (kind === 'press' ? 9 : 3),-50,50);
-    }
-    const [affinity,trust,progress] = [edge.affinity,edge.trust,a.progress].map((value,index) => value - before[index]);
-    const step = {kind,turn:this.state.turn,accepted,text,affinity,trust,progress};
-    record.history.push(step);
-    this.memory(a,text);
-    this.memory(b,text);
-    this.note(agenda.scene,action.label,text,'agenda',agenda.actors);
-    return step;
-  }
-
-  endAgenda(record,outcome) {
-    record.outcome = outcome;
-    this.state.agenda.active = '';
-  }
-
-  advanceAgendas() {
-    const record = this.activeAgenda();
-    if (record) {
-      const agenda = this.agendas[record.id];
-      const present = agenda.actors.every(id => this.byId(id)?.alive);
-      if (!present || this.state.turn >= record.start + 3) {
-        this.endAgenda(record,present ? 'expired' : 'ended');
-        const text = present ? agenda.slipped : '此事因一位当事人离世而搁下。';
-        record.history.push({kind:'ending',turn:this.state.turn,text});
-        this.note(agenda.scene,agenda.title,text,'agenda',agenda.actors);
-      }
-    }
-    for (const closed of this.state.agenda.cases) {
-      if (closed.followUp !== this.state.turn) continue;
-      const agenda = this.agendas[closed.id];
-      const people = agenda.actors.map(id => this.byId(id));
-      closed.followUp = null;
-      if (people.some(person => !person?.alive)) continue;
-      const text = agenda[closed.outcome].later;
-      closed.history.push({kind:'follow-up',turn:this.state.turn,text});
-      for (const person of people) this.memory(person,text);
-      this.note(agenda.scene,agenda.title,text,'agenda',agenda.actors);
-    }
   }
 
   actionWeight(person,action) {
@@ -541,7 +432,6 @@ class PalaceChronicle {
       this.event(chosen.id,chosen.a,chosen.b,null,chosen.weight);
       uniqueEvents.add(chosen.id);
     }
-    this.advanceAgendas();
     for (const key of Object.keys(this.state.cooldowns)) {
       if (this.state.cooldowns[key] <= this.state.turn) delete this.state.cooldowns[key];
     }
