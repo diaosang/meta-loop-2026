@@ -343,6 +343,7 @@ case'quickMenu':title=s.phase==='court'?'朝堂事务':'宫中事务';sub='按�
    let m=l.people[p.id];
    if(!m)m=l.people[p.id]={place:lifeInitialPlace(p),activity:'在自己的住处处理日常琐事',mood:'平静',goal:lifeGoal(p),memories:[],usedDialogue:[],lastContact:-1};
    m.memories=m.memories||[];m.usedDialogue=m.usedDialogue||[];m.goal=m.goal||lifeGoal(p);
+   if(!m.activity||m.activity==='在自己的住处处理日常琐事')m.activity=lifeActivity(p,0);
    if(!LIFE_ROOMS.some(r=>r.id===m.place))m.place=lifeInitialPlace(p);
   }
   return l;
@@ -395,7 +396,9 @@ case'quickMenu':title=s.phase==='court'?'朝堂事务':'宫中事务';sub='按�
   let row=null;
   if(available.length){row=available[lifeHash(s.seed+':'+id+':'+s.turn+':'+l.slot+':'+m.usedDialogue.length)%available.length];m.usedDialogue.push(row.id);m.usedDialogue=m.usedDialogue.slice(-100);}
   const original=p.dialogueSession,line=row?.text||original.opener||p.name+'今日手头有些事，等忙完了再慢慢说。';
-  original.title=row?.id?.split('_').slice(1).join(' ')||original.topic||'近日的小事';original.setting=place.name;
+  const topicKey=row?.id?.split('_').slice(1).join('_')||'';
+  const topicNames={ledger:'北仓旧账',stability:'朝局近况',book:'祖父旧稿',cool:'彼此分寸',daily:'书房日常',grain:'仓廪与钱粮',memory:'旧日讲义',rule:'朝中议论',case:'未核实的线索',cat:'值房白猫',watch:'宫门外的人',private:'自己的闲事',family:'家里的小事',debt:'叶家旧账',market:'东市账法',brother:'叶锦近况',business:'铺面账目',chess:'一盘残局',father:'父亲的安排',letter:'母亲的家书',garden:'海棠花开',music:'琴谱',open:'窗下白猫',low:'宫中近况',army:'军中近况',old:'老兵的药钱',bow:'校场新弓',bridge:'城南断桥',trade:'木尺与工料'};
+  original.title=topicNames[topicKey]||original.topic||'近日的小事';original.setting=place.name;
   original.paragraphs=[{kind:'stage',text:LIFE_TIMES[Math.min(6,l.slot)]+' · '+m.activity},{kind:'npc',text:line}];
   original.opener=line;original.topic=original.title;
   m.lastContact=s.turn*7+l.slot;m.memories.unshift({turn:s.turn,slot:l.slot,text:'与女帝谈起'+original.title+'。',kind:'交谈'});m.memories=m.memories.slice(0,20);
