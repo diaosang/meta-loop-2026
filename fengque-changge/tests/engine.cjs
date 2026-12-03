@@ -51,4 +51,31 @@ test('solvent treasury never triggers arrears rebellion, failed relief does not 
 test('monthly insolvency starts crisis and all new plots advance across months with real effects',()=>{const g=rich();g.s.money=0;g.s.soldiers=15000;const net=g.budget().net;assert(net<0);month(g);assert(g.s.flags.arrears>=-net);assert.equal(g.s.money,0);assert(g.s.stories.some(s=>s.def==='paycrisis'));assert(Game.validate(g.s));for(const def of ['paycrisis','paymutiny','weddingdebt','forgedletter']){const h=rich(),story=h.startStory(def);for(let stage=0;stage<4;stage++){h.s.turn=story.due;h.s.courtAP=5;assert(h.storyText(story)[0].length>10);assert(h.decide(story.id,0).ok);}assert.equal(story.status,'complete');assert.equal(story.history.length,4);assert(Game.validate(h.s));}});
 test('monthly court incidents create pressure and can be resolved with one court action',()=>{const g=rich();g.rand=()=>0;month(g);const inc=g.readyIncidents()[0];assert(inc&&inc.kind==='incident'&&inc.choices.length===2);const ap=g.s.courtAP,st=g.s.stability;assert(g.incidentResolve(inc.id,0).ok);assert.equal(g.s.courtAP,ap-1);assert(inc.resolved);assert(g.s.stability!==st||g.s.money<1000000||g.s.grain<1000000);assert(Game.validate(g.s));});
 test('unhandled incident expires after two months and worsens local order',()=>{const g=rich();g.rand=()=>0;month(g);const inc=g.readyIncidents()[0],r=g.region(inc.targetRegion),st=g.s.stability,loyal=r.loyalty;month(g);month(g);assert(inc.resolved&&inc.expired);assert(g.s.stability<st);assert(r.loyalty<loyal);assert(Game.validate(g.s));});
+
+test('核心NPC有独立开场、可选回应并记录共同记忆',()=>{
+ const ids=['xu','jiang','xie','ye','ye-jin','ye-zhen','lu','pei'],openers=[];
+ for(const id of ids){
+  const g=rich();assert(g.endCourt().ok);const before=g.s.privateAP,res=g.interact(id,'chat'),p=g.npc(id);
+  assert(res.ok,id+' should start a conversation');assert.equal(p.dialogueSession.choices.length,3,id+' should offer three responses');
+  openers.push(res.message);assert(g.replyDialogue(id,1).ok,id+' should accept a response');
+  assert.equal(g.s.privateAP,before-1,'reply must not consume another action');
+  assert.equal(p.dialogueMemory.length,1,'chosen response should be remembered');
+  assert(Game.validate(g.s),'conversation state should remain save-valid');
+ }
+ assert.equal(new Set(openers).size,ids.length,'core NPC openings should sound distinct');
+});
+test('NPC can continue a recent topic and a response cannot be submitted twice',()=>{
+ const g=rich();assert(g.endCourt().ok);
+ const first=g.interact('ye-jin','chat'),p=g.npc('ye-jin');assert(first.ok);
+ const topic=p.dialogueSession.choices.length&&p.dialogueSession.topic;
+ assert(g.replyDialogue('ye-jin',2).ok);
+ const memory=p.dialogueMemory.length,ap=g.s.privateAP;
+ assert(!g.replyDialogue('ye-jin',2).ok);assert.equal(p.dialogueMemory.length,memory);
+ const second=g.interact('ye-jin','chat');assert(second.ok);
+ assert(second.message.includes(topic),'follow-up should recall the previous topic');
+ assert.equal(g.s.privateAP,ap-1,'a new conversation costs one action');
+ const legacy=JSON.parse(JSON.stringify(g.s));delete p.dialogueMemory;
+ const restored=new Game(legacy);assert(Game.validate(restored.s));
+});
+
 console.log(`\n${count} meaningful engine checks passed.`);
