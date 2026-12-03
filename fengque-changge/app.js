@@ -15,7 +15,7 @@
  }
  function open(type,id=null,extra={}){if(ui.modal)modalTrail.push({...ui.modal});ui.lastFeedback='';ui.modal={type,id,...extra};renderModal();}
  function close(){modalTrail=[];ui.modal=null;$('modal-root').innerHTML='';}
- function header(){const b=game.budget();return `<header class="topbar"><div class="brand"><div class="seal">梁</div><div><h1>凤阙长歌</h1><small>大梁朝局 · 人物与世代</small></div></div><div class="date-block"><b>${game.date()}</b><small>${['孟春 · 万物待苏','仲春 · 柳色初新','季春 · 草木渐盛','孟夏 · 风暖昼长','仲夏 · 梅雨将至','季夏 · 蝉鸣入殿','孟秋 · 新凉初起','仲秋 · 月上宫墙','季秋 · 雁过北关','孟冬 · 寒意渐深','仲冬 · 檐雪未消','季冬 · 岁末将近'][s.turn%12]}</small></div><div class="resources"><div class="resource"><small>◇ 国库</small><b>${num(s.money)}</b><em>两</em>${s.flags.arrears?`<small class="treasury-alert">欠饷 ${num(s.flags.arrears)}两 · 可能兵变</small>`:''}</div><div class="resource"><small>穗 存粮</small><b>${num(s.grain)}</b><em>石</em></div><div class="resource"><small>木材　铁矿　战马</small><b style="font-size:18px">${num(s.wood)} · ${num(s.iron)} · ${num(s.horses)}</b></div><div class="resource"><small>◈ 稳定</small><b>${s.stability}</b><em>/ 100</em></div></div><div class="top-actions">${btn('帮助','modal',['help'], 'icon-btn')}${btn('人间簿','modal',['life'], 'icon-btn')}${btn('记事','toggleFeed',[], 'icon-btn')}${btn('存档','modal',['settings'], 'icon-btn')}</div></header>`;}
+ function header(){const b=game.budget();return `<header class="topbar"><div class="brand"><div class="seal">梁</div><div><h1>凤阙长歌</h1><small>大梁朝局 · 人物与世代</small></div></div><div class="date-block"><b>${game.date()}</b><small>${['孟春 · 万物待苏','仲春 · 柳色初新','季春 · 草木渐盛','孟夏 · 风暖昼长','仲夏 · 梅雨将至','季夏 · 蝉鸣入殿','孟秋 · 新凉初起','仲秋 · 月上宫墙','季秋 · 雁过北关','孟冬 · 寒意渐深','仲冬 · 檐雪未消','季冬 · 岁末将近'][s.turn%12]}</small><span class="phase-tally">${s.phase==='court'?'上朝':'下朝'} · 尚余 ${s.phase==='court'?s.courtAP:s.privateAP} 次</span></div><div class="resources"><div class="resource"><small>◇ 国库</small><b>${num(s.money)}</b><em>两</em>${s.flags.arrears?`<small class="treasury-alert">欠饷 ${num(s.flags.arrears)}两 · 可能兵变</small>`:''}</div><div class="resource"><small>穗 存粮</small><b>${num(s.grain)}</b><em>石</em></div><div class="resource"><small>木材　铁矿　战马</small><b style="font-size:18px">${num(s.wood)} · ${num(s.iron)} · ${num(s.horses)}</b></div><div class="resource"><small>◈ 稳定</small><b>${s.stability}</b><em>/ 100</em></div></div><div class="top-actions">${btn('帮助','modal',['help'], 'icon-btn')}${btn('人间簿','modal',['life'], 'icon-btn')}${btn('记事','toggleFeed',[], 'icon-btn')}${btn('存档','modal',['settings'], 'icon-btn')}</div></header>`;}
  function minister(id){const p=game.npc(id);if(!p)return '';const quotes={
    xu:['陛下，臣有事请奏。河工账册已重新核过，请您定夺。','陛下，臣有事请奏。北境粮道不能再拖，请拨银修堤。'],
    jiang:['陛下，臣有事请奏。经筵章程已拟好，请您过目。','陛下，臣有事请奏。朝中近来议论不少，请您示下。'],
@@ -32,7 +32,7 @@
  }
  function noteText(value){const names=[...new Set(s.people.map(p=>p.name).filter(Boolean))].sort((a,b)=>b.length-a.length),text=String(value??'');let result='',plain='',i=0;while(i<text.length){const name=names.find(n=>text.startsWith(n,i));if(name){result+=esc(plain)+`<span class="note-name">${esc(name)}</span>`;plain='';i+=name.length;}else plain+=text[i++];}return result+esc(plain);}
   function feed(){const filter=s.logs.filter(l=>ui.feed==='all'||ui.feed==='action'&&['action','system'].includes(l.type)||ui.feed==='world'&&['world','story'].includes(l.type)||ui.feed==='foreign'&&l.type==='foreign');const types={system:'消息',action:'操作',world:'人物',court:'朝务',story:'后续',warning:'急报',economy:'收支',diplomacy:'外交',foreign:'他国'};return `<aside class="rightbar ${ui.mobileFeed?'mobile-open':''}"><div class="section-title"><h2>记事</h2><small>宫里宫外</small></div><div class="feed-tabs">${[['all','全部'],['action','操作'],['world','人物'],['foreign','他国']].map(([k,t])=>btn(t,'feed',[k],ui.feed===k?'active':'')).join('')}</div><div class="feed">${filter.slice(0,65).map(l=>`<article class="feed-item ${l.type}"><div class="feed-time"><time>${l.date}</time><span class="feed-type">${types[l.type]||'消息'}</span></div>${l.who?`<button data-do="profile" data-args="${esc(JSON.stringify([l.who]))}"><p>${noteText(l.text)}</p></button>`:`<p>${noteText(l.text)}</p>`}</article>`).join('')}</div><div class="right-bottom"><span class="dot"></span>点击人物记事，可查看档案。</div></aside>`;}
- function mapMarkup(){return `<section class="map-area"><div class="map-viewport" id="map-viewport"><div class="world" id="world" style="width:${WORLD_MAP.width}px;height:${WORLD_MAP.height}px">${mapSVG()}</div></div><div class="map-top"><div class="map-title"><h2>天下地图</h2><p>拖动查看 · 滚轮缩放</p></div><span class="map-tag">大梁 ${s.regions.filter(r=>r.owner==='liang').length} 城 · ${s.countries.length} 国 · 外国 ${s.regions.filter(r=>s.countries.some(c=>c.id===r.owner)).length} 城</span></div><div class="country-jumps">${s.countries.map(c=>btn(c.name+' '+s.regions.filter(r=>r.owner===c.id).length+'城','focusCountry',[c.id])).join('')}</div><div class="map-key"><span><i></i>大梁</span><span><i></i>未开发</span><span><i></i>外国</span></div><div class="map-open">点击城池查看详情</div><div class="map-tools">${btn('−','zoom',[-.12])}${btn('天下','overview',[])}${btn('归京','recenter',[])}${btn('＋','zoom',[.12])}</div></section>`;}
+ function mapMarkup(){return `<section class="map-area"><div class="map-viewport" id="map-viewport"><div class="world" id="world" style="width:${WORLD_MAP.width}px;height:${WORLD_MAP.height}px">${mapSVG()}</div></div><div class="map-top"><div class="map-title"><h2>天下地图</h2><p>拖动查看 · 滚轮缩放</p></div><span class="map-tag">大梁 ${s.regions.filter(r=>r.owner==='liang').length} 城 · ${s.countries.length} 国 · 外国 ${s.regions.filter(r=>s.countries.some(c=>c.id===r.owner)).length} 城</span></div><div class="country-jumps">${btn('诸国动态','modal',['foreignNews'])}</div><div class="map-key"><span><i></i>大梁</span><span><i></i>未开发</span><span><i></i>外国</span></div><div class="map-open">点击城池查看详情</div><div class="map-tools">${btn('−','zoom',[-.12])}${btn('天下','overview',[])}${btn('归京','recenter',[])}${btn('＋','zoom',[.12])}</div></section>`;}
  const cx=x=>x*215+240,cy=y=>y*170+420;
  function mapSVG(){let tiles='';const occupied=new Map(s.regions.map(r=>[r.x+','+r.y,r]));for(let y=0;y<WORLD_MAP.rows;y++)for(let x=0;x<WORLD_MAP.cols;x++){
   const r=occupied.get(x+','+y),co=r?s.countries.find(c=>c.id===r.owner):null,sel=ui.selected?.kind==='region'&&ui.selected.id===r?.id||ui.selected?.kind==='country'&&co?.id===ui.selected.id||ui.selected?.kind==='wild'&&ui.selected.x===x&&ui.selected.y===y;
@@ -45,7 +45,7 @@
  const roads=s.countries.map(co=>`<path d="M${cx(20)} ${cy(15)}Q${cx((20+co.x)/2)} ${cy(15)} ${cx(co.x)} ${cy(co.y+3)}" class="map-road" opacity=".45"/>`).join('');
  return `<svg viewBox="0 0 ${WORLD_MAP.width} ${WORLD_MAP.height}" xmlns="http://www.w3.org/2000/svg"><defs><pattern id="grain" width="32" height="32" patternUnits="userSpaceOnUse"><path d="m1 2 1 1m18 12 1 1m-8 9 1 1" stroke="#9aa984" opacity=".2"/></pattern><linearGradient id="land" x2="1" y2="1"><stop stop-color="#dce2c9"/><stop offset="1" stop-color="#c6d1b8"/></linearGradient></defs><path d="M0 0h${WORLD_MAP.width}v${WORLD_MAP.height}H0z" fill="url(#land)"/><path d="M0 0h${WORLD_MAP.width}v${WORLD_MAP.height}H0z" fill="url(#grain)"/><path d="M7920 0q-220 1100-70 2000t-50 1800 80 2300h1100V0Z" fill="#b1cbd0" opacity=".8"/><path d="M5100 0q-900 800-350 1450t-250 1300 380 1450-570 1900" class="map-river" style="stroke-width:44px"/><path d="M1500 1800q1500 600 2100 1100t2900 300 1600 700" class="map-river" style="stroke-width:32px"/>${roads}${tiles}${countries}</svg>`;
  }
- function privateScene(){const featured=game.npc(s.turn%2?'xie':'ye-jin');return `<section class="map-area">${Art.palaceScene()}<div class="private-caption"><h2 style="margin-top:11px">宫中日常</h2><p>未时 · 你还有 ${s.privateAP} 次行动</p></div><button class="scene-figure" data-do="profile" data-args="${esc(JSON.stringify([featured.id]))}">${Art.portrait(featured)}${tag(featured.name+' · 可探访')}</button><div class="area-buttons">${btn('御书房','tab',['内'])}${btn('御花园','modal',['relations'])}${btn('后宫','modal',['harem'])}</div></section>`;}
+ function privateScene(){const featured=game.npc(s.turn%2?'xie':'ye-jin');return `<section class="map-area">${Art.palaceScene()}<div class="private-caption"><h2 style="margin-top:11px">宫中 · 今日</h2><p>点人物可查看档案与近况</p></div><button class="scene-figure" data-do="profile" data-args="${esc(JSON.stringify([featured.id]))}">${Art.portrait(featured)}${tag(featured.name+' · 探访')}</button><div class="area-buttons">${btn('召见人物','modal',['relations'],'primary')}</div></section>`;}
  function storyCard(story){const row=game.storyText(story),def=STORY_DEFS.find(d=>d.id===story.def),subtitle=story.stage===0&&def?.subtitle?def.subtitle:row[0];return `<div class="main-event"><span class="event-meta">${esc(story.type)} · 第 ${story.stage+1} / ${game.storyLength(story)} 章</span><h3>${esc(story.title)}</h3><p>${esc(subtitle)}</p><div class="choices">${btn('批阅','story',[story.id],'primary')}${btn('前情','storyHistory',[story.id])}</div></div>`;}
  function incidentCard(incident){const labels={money:'银',grain:'粮',wood:'木',iron:'铁',horses:'马',population:'人口',populationRate:'人口',loyalty:'民心',prosperity:'繁荣',stability:'稳定',morale:'士气',intel:'情报',relation:'关系',friend:(game.npc(incident.targetNpc)?.name||'当事人')+'好感',evidence:'证据'},remaining=Math.max(0,incident.expires-s.turn);return `<div class="incident-card"><div class="event-meta">急报 · ${esc(incident.category)} · 剩${remaining}个月</div><h3>${esc(incident.title)}</h3><p>${esc(incident.text)}</p><div class="incident-choices">${incident.choices.map((c,i)=>{const effects=Object.entries(c.effects||{}).filter(([k])=>labels[k]&&(k!=='evidence'||s.cases.some(c=>!c.closed))).map(([k,v])=>labels[k]+fmt(v)+(k==='populationRate'?'%':'')).join(' · ');return btn(`<b>${esc(c.label)}</b><small>${esc(effects)}<br>上朝行动-1</small>`,'run',['incidentResolve',[incident.id,i]],'incident-choice');}).join('')}</div></div>`;}
  function tutorialMini(){
@@ -77,7 +77,26 @@ function deskTitle(title,sub,extra=''){return `<div class="desk-title"><div><h2>
    if(q.kind==='country'){const c=s.countries.find(c=>c.id===q.id),city=game.region(q.city),count=s.regions.filter(r=>r.owner===c.id).length;return deskTitle(esc(c.name)+(city?' · '+esc(city.name):''),city?`归属${esc(c.name)} · ${city.royal?'王都':esc(city.tag)} · ${esc(c.desc)}`:esc(c.desc),btn('返回政务','clearSelection',[],'link-btn'))+`<div class="stats-row">${stat('关系',c.relation,'/100')}${stat('繁荣',c.prosperity,'/100')}${stat('军力',c.power,'/100')}${stat('城池',count,'座')}${city?stat('本城人口',city.population,'人')+stat('本城守军',city.garrison,'人'):''}</div><p class="muted-note">${c.war?'两国正在交战':c.alliance?'双方已经结盟':c.trade?'双方正在贸易':c.relation>=15?'两国关系好感':c.relation<0?'两国关系紧张':'两国关系普通'}。${c.trade?'每月获得税银和资源。':'关系达15可贸易。'}</p><div class="inline-actions"><span class="diplomacy-label">派使者：</span>${btn('交好','run',['diplomacy',[c.id,'gift']],'primary')}${btn('贸易','run',['diplomacy',[c.id,'trade']])}${btn('结盟','run',['diplomacy',[c.id,'alliance']])}${btn(c.war?'议和':'宣战','countryWar',[c.id],'danger')}</div><p class="muted-note diplomacy-costs">交好：银180 · 贸易：银260、关系≥15 · 结盟：银400、关系≥50 · ${c.war?'议和银500':'宣战前可查看军情'}</p>`;}
    return deskTitle('荒地','与本国城池相邻才能开拓。',btn('返回政务','clearSelection',[],'link-btn'))+`<p class="muted-note">开拓后增加8000人口；建好农田、商区等建筑才有产出。</p><div class="stats-row">${stat('银两',500,'两')}${stat('粮食',400,'石')}${stat('木材',80)}</div>${btn('开拓','run',['exploreTile',[q.x,q.y]],'primary btn')}`;
   }
-   if(ui.tab==='策'||ui.tab==='奏'){const stories=game.readyStories(ui.tab),story=stories[0],incident=ui.tab==='策'?game.readyIncidents()[0]:null;return deskTitle(ui.tab==='策'?'国家大事':'大臣家事',ui.tab==='策'?'处理国事与急报。':'听听大臣的私事。',`${btn('他国记事','modal',['foreignNews'],'link-btn')}${btn('事件记录 →','modal',['chronicle'],'link-btn')}`)+`${incident?incidentCard(incident):''}${ui.tab==='策'?incidentInbox():''}<div class="event-grid">${story?storyCard(story):`<div class="main-event"><h3>已无其他奏折</h3><p>可办其他政务，或点击「下朝」。</p>${btn('事件记录','modal',['chronicle'],'link-btn')}</div>`}<div class="small-events">${stories.slice(1,3).map(st=>`<div class="small-event"><div><h3>${esc(st.title)}</h3><p>${esc(st.type)} · 第 ${st.stage+1}章待批</p></div>${btn('↗','story',[st.id])}</div>`).join('')}${incident?`<div class="small-event"><div><h3>急报待处理</h3><p>${esc(incident.title)} · 还剩 ${Math.max(0,incident.expires-s.turn)}个月</p></div>${btn('↗','modal',['incident',incident.id])}</div>`:''}<div class="small-event"><div><h3>${s.exam&&!s.exam.closed?'科举可录取':'本月收支'}</h3><p>${s.exam&&!s.exam.closed?'6人中最多选3人':'查看收入与支出'}</p></div>${btn('↗','modal',[s.exam&&!s.exam.closed?'exam':'finance'])}</div><div class="small-event"><div><h3>${s.builds.length?game.region(s.builds[0].region).name+'在建':'建设州府'}</h3><p>${s.builds.length?'剩余 '+s.builds[0].remaining+'个月':'建筑最高5级'}</p></div>${btn('↗','modal',['construction'])}</div></div></div>`;}
+   if(ui.tab==='策'||ui.tab==='奏'){
+   const nation=ui.tab==='策';
+   const stories=game.readyStories(ui.tab),story=stories[0];
+   const incident=nation?game.readyIncidents()[0]:null;
+   const pendingIncidents=nation?game.readyIncidents().length:0;
+   const backlog=stories.length+pendingIncidents;
+   const title=nation?'本月要事':'大臣家事';
+   const sub=nation?'先处理一件最紧要的事，其余可以稍后。':'大臣与家族的故事会继续推进，不必一次看完。';
+   const focused=incident?incidentCard(incident):story?storyCard(story):`<div class="main-event"><h3>${nation?'眼下没有急报':'暂时没有新的家事'}</h3><p>${nation?'钱粮、州府和边境仍会照常变化。':'人物会继续生活，新的来信与故事会在后续月份出现。'}</p></div>`;
+   return deskTitle(title,sub,tag(nation?'朝堂':'家事'))+
+     `<div class="focus-task">${focused}</div>
+      <div class="lite-footer">
+        <span>${backlog? `另有 ${Math.max(0,backlog-(incident?1:story?1:0))} 件待看`:'暂无其他待办'}</span>
+        <div class="inline-actions">
+          ${nation&&pendingIncidents>1?btn('全部急报','modal',['incidentInbox']):''}
+          ${stories.length>1?btn('其他故事','modal',['chronicle']):''}
+          ${btn('更多事务','modal',['quickMenu'],'link-btn')}
+        </div>
+      </div>`;
+  }
   if(ui.tab==='吏')return deskTitle('官员','点击姓名看档案，点击调任换官。',btn('全部官职 →','modal',['offices'],'link-btn'))+officeTable();
   if(ui.tab==='户'){const b=game.budget();return deskTitle('钱粮收支','查看收支，调整税率。',btn('收支明细 →','modal',['finance'],'link-btn'))+arrearsPanel()+`<div class="stats-row">${stat('月收入',b.income,'两')}${stat('月支出',b.upkeep,'两')}${stat('月结余',b.net,'两')}${stat('月余粮',b.grainNet,'石')}${stat('税率',s.tax,'%')}</div><div class="inline-actions">${btn('低税 8%','run',['tax',[8]])}${btn('常税 12%','run',['tax',[12]],'primary')}${btn('高税 18%','run',['tax',[18]])}</div><p class="muted-note" style="margin-top:12px">加税增收、降低民心。农田产粮，商区收税，军队消耗钱粮。</p>`;}
   if(ui.tab==='兵')return deskTitle('军队','征兵、练兵、造武器。',btn('军情详情 →','modal',['military'],'link-btn'))+militaryPanel();
@@ -85,7 +104,7 @@ function deskTitle(title,sub,extra=''){return `<div class="desk-title"><div><h2>
   return deskTitle('建设','每月开工1项，完工后生效。',btn('选择州府 →','modal',['construction'],'link-btn'))+`<div class="panel-grid">${Object.entries(BUILDINGS).slice(0,3).map(([k,v])=>`<div class="panel-card"><h3><span class="gold">${v.icon}</span> ${v.name}</h3><p>${v.desc}</p><div class="inline-actions">${btn('选择州府','modal',['construction','r0',k])}</div></div>`).join('')}</div>`;
  }
  function privateDesk(){
-  if(ui.tab==='内')return deskTitle('修习','每次提升一项属性。',tag('剩余 '+s.privateAP+' / 6 次'))+`<div class="panel-grid">${[['literature','读书','提升文学，更合读书人的喜好。'],['military','习武','提升武艺，更合习武人的喜好。'],['art','练艺','提升才艺，更合琴画同好的喜好。']].map(([k,t,d])=>`<div class="panel-card"><h3>${t}</h3><p>${d}</p><div class="inline-actions">${btn('修习 · 1行动','run',['practice',[k]],'primary')}</div></div>`).join('')}</div>`;
+  if(ui.tab==='内')return deskTitle('今日安排','不必把次数用完；挑一件想做的事就可以过月。',tag('宫中日常'))+`<div class="practice-strip"><span>修习</span>${[['literature','读书'],['military','习武'],['art','练艺']].map(([k,t])=>btn(t,'run',['practice',[k]],'practice-btn')).join('')}</div><div class="daily-shortcuts"><article><b>见一位故人</b><p>聊近况、问候或听听心事。</p>${btn('召见人物','modal',['relations'],'primary')}</article><article><b>看看家中</b><p>照顾皇嗣，或查看亲近之人的近况。</p>${btn('查看家人','modal',['children'])}</article><article><b>逛一逛京城</b><p>探店、买物、偶遇熟人。</p>${btn('出宫','modal',['outing'])}</article></div>`;
   if(ui.tab==='宝')return deskTitle('宝物','送对喜好，好感加得更多。',btn('打开宝库 →','modal',['treasures'],'link-btn'))+treasureList(3);
   if(ui.tab==='东厂')return deskTitle('东厂','查人、寻人、寻宝。',btn('东厂事务 →','modal',['agency'],'link-btn'))+`<div class="stats-row">${stat('情报',s.intel,'/100')}<div class="stat-box"><small>东厂提督</small>${btn(esc(game.npc(s.offices['东厂提督'])?.name||'空缺'),'profile',[s.offices['东厂提督']],'link-btn')}</div></div><div class="inline-actions">${btn('调查某人','picker',['investigate'], 'primary')}${btn('找人才 · 银180','run',['agency',['talent']])}${btn('找妃嫔 · 银160','run',['agency',['consort']])}${btn('找宝物 · 银160','run',['agency',['treasure']])}${btn('训练东厂 · 银140','run',['agency',['train']])}</div>`;
   if(ui.tab==='后宫')return deskTitle('后宫','召见妃嫔，培养感情。',btn('查看后宫 →','modal',['harem'],'link-btn'))+`<div class="people-grid">${s.people.filter(p=>p.consort&&!p.dead).slice(0,2).map(personRow).join('')||empty('暂无妃嫔。')}</div><div class="inline-actions">${btn('选秀','modal',['selection'])}${btn('召见人物','modal',['relations'])}</div>`;
@@ -99,11 +118,20 @@ function deskTitle(title,sub,extra=''){return `<div class="desk-title"><div><h2>
  function treasureList(limit=99){return `<div class="panel-grid">${s.treasures.slice(0,limit).map(t=>`<div class="panel-card"><h3>${esc(t.name)}</h3><p>适合：${esc(t.hobby)}爱好者<br>喜好相符：好感+14，否则+7</p><div class="inline-actions">${btn('选择赠送人','picker',['gift',t.id],'primary')}</div></div>`).join('')||empty('暂无宝物。可出宫买，或派东厂找。')}</div>`;}
  function navbar(){
   const items=s.phase==='court'
-    ?[['策','国事','处理当月要事'],['奏','家事','人物故事与家族来往'],['户','钱粮','查看税收与资源'],['兵','军务','征兵、训练和守边']]
-    :[['内','修习','读书、习武、练艺'],['后宫','后宫','召见与关系'],['重华','子女','照顾皇嗣'],['出宫','京城','逛街、店铺与偶遇']];
-  return `<nav class="navbar simple-navbar">${items.map(([k,t,d])=>btn(`<b>${t}</b><small>${d}</small>`,'tab',[k],`nav-item ${ui.tab===k&&!ui.selected?'active':''}`)).join('')}${btn('更多事务','modal',['quickMenu'],'more-menu-btn')}${btn(`${s.phase==='court'?'下朝':'就寝'}<small>${s.phase==='court'?'宫中另有6次安排':'结算并进入下月'}</small>`,'endPhase',[],'end-turn')}</nav>`;
+    ?[['策','要事','本月奏报与故事'],['户','钱粮','国库、存粮与税收'],['兵','军务','军队与边境']]
+    :[['内','日常','修习与会面'],['后宫','后宫','选秀与相处'],['重华','家人','照顾子女']];
+  const remaining=s.phase==='court'?s.courtAP:s.privateAP;
+  const can=s.phase==='court'?5:6;
+  const phaseLabel=s.phase==='court'?'下朝':'就寝';
+  const phaseHint=s.phase==='court'?'安排宫中日常':'结算并进入下月';
+  return `<nav class="navbar simple-navbar">
+    ${items.map(([k,t,d])=>btn(`<b>${t}</b><small>${d}</small>`,'tab',[k],`nav-item ${ui.tab===k&&!ui.selected?'active':''}`)).join('')}
+    ${btn('更多','modal',['quickMenu'],'more-menu-btn')}
+    <span class="nav-remaining">尚余 ${remaining} / ${can}</span>
+    ${btn(`${phaseLabel}<small>${phaseHint}</small>`,'endPhase',[],'end-turn')}
+  </nav>`;
 }
-function render(){const root=$('app');const scroll=$('app').querySelector('.feed')?.scrollTop||0;root.innerHTML=header()+`<div class="layout">${left()}<main class="main">${s.phase==='court'?mapMarkup():privateScene()}${desk()}${navbar()}</main>${feed()}</div><footer class="statusbar"><span>梁宫 · 凤阙长歌 <b>简化体验 0.5.0</b>　｜　每回合1个月</span><span id="save-status">已自动存档</span><span>适配 1920 × 1080　${btn('使用说明','modal',['help'],'link-btn')}</span></footer>`;if(s.phase==='court'){setupMap();if(!ui.mapReady){recenter();ui.mapReady=true;}else transformMap();}const f=root.querySelector('.feed');if(f)f.scrollTop=scroll;}
+function render(){const root=$('app');const scroll=root.querySelector('.feed')?.scrollTop||0;root.innerHTML=header()+`<div class="layout"><main class="main">${s.phase==='court'?mapMarkup():privateScene()}${desk()}${navbar()}</main>${feed()}</div><footer class="statusbar"><span>梁宫 · 凤阙长歌 <b>轻简体验 0.6.0</b>　｜　每月选择重点即可</span><span id="save-status">已自动存档</span><span>${btn('玩法说明','modal',['help'],'link-btn')}</span></footer>`;if(s.phase==='court'){setupMap();if(!ui.mapReady){recenter();ui.mapReady=true;}else transformMap();}const f=root.querySelector('.feed');if(f)f.scrollTop=scroll;}
  function recenter(){const v=$('map-viewport');if(!v)return;const capital=s.regions.find(r=>r.capital)||{x:20,y:15};ui.pan.z=.83;ui.pan.x=v.clientWidth/2-cx(capital.x)*ui.pan.z;ui.pan.y=v.clientHeight/2-cy(capital.y)*ui.pan.z;transformMap();}
  function overview(){const v=$('map-viewport');if(!v)return;ui.pan.z=Math.min(v.clientWidth/WORLD_MAP.width,v.clientHeight/WORLD_MAP.height)*.94;ui.pan.x=(v.clientWidth-WORLD_MAP.width*ui.pan.z)/2;ui.pan.y=(v.clientHeight-WORLD_MAP.height*ui.pan.z)/2;transformMap();}
  function focusCountry(id){const co=s.countries.find(c=>c.id===id),d=FOREIGN_REALMS[id],v=$('map-viewport');if(!co||!d||!v)return;const rows=Math.ceil(d.count/d.cols);ui.pan.z=Math.min(.75,v.clientWidth/((d.cols+2)*215),v.clientHeight/((rows+3)*170));ui.pan.x=v.clientWidth/2-cx(d.x+(d.cols-1)/2)*ui.pan.z;ui.pan.y=v.clientHeight/2-cy(d.y+(rows-1)/2)*ui.pan.z;ui.selected={kind:'country',id};render();}
@@ -140,25 +168,28 @@ function render(){const root=$('app');const scroll=$('app').querySelector('.feed
  function quickMenuBody(){
   const rows=s.phase==='court'
     ?[
-      ['tab','吏','官员','查看百官、任免调职与年度科举'],
-      ['tab','刑','案件','调查线索、核验证据与处置案件'],
-      ['tab','工','建设','修建州府设施，改善地方产出'],
-      ['modal','foreignNews','他国动态','查看诸国关系、军力与近期动向'],
-      ['modal','life','人物档案','查看人物性格、家世、家谱与近况'],
-      ['modal','chronicle','故事记录','追踪正在发生的故事与邀约']
+      ['tab','奏','大臣家事','人物私事、家族事件与关系故事'],
+      ['tab','吏','官员','任免调职、百官与科举'],
+      ['tab','刑','案件','调查、证据与处置'],
+      ['tab','工','建设','修建州府设施、改善产出'],
+      ['modal','foreignNews','诸国动态','外交关系、军力与边境消息'],
+      ['modal','finance','收支明细','查看每月收入、支出与欠饷'],
+      ['modal','life','人物簿','查看人物性格、家世与家谱'],
+      ['modal','chronicle','故事记录','查看全部故事与后续']
     ]
     :[
-      ['tab','宝','宝物','查看珍藏、购买物件并按喜好赠礼'],
-      ['tab','东厂','东厂事务','查人、寻人、寻宝与打听消息'],
-      ['modal','selection','选秀','查看本届候选、册封或结束选秀'],
-      ['modal','relations','人物关系','按关系阶段查看可互动人物'],
-      ['modal','life','人物档案','查看人物性格、家世、家谱与近况'],
+      ['tab','宝','宝物','购买物件，按喜好赠礼'],
+      ['tab','东厂','东厂事务','查人、寻人、寻宝与消息'],
+      ['modal','outing','出宫','店铺、街市与偶遇'],
+      ['modal','selection','选秀','查看候选人、册封或结束选秀'],
+      ['modal','relations','人物关系','按关系查看可互动人物'],
+      ['modal','life','人物簿','查看人物性格、家世与家谱'],
       ['modal','chronicle','故事记录','查看来信、邀约与事件后续']
     ];
-  return `<p class="quick-menu-intro">${s.phase==='court'?'朝堂事务按职责归类，查看免费，实际交办才会消耗行动或资源。':'宫中事务按日常用途归类，查看免费，互动和安排会按规则消耗次数。'}</p><div class="quick-menu-grid">${rows.map(([kind,key,title,desc])=>`<article class="quick-menu-card">${kind==='tab'?btn(title,'quickTab',[key],'shortcut-button'):btn(title,'modal',[key],'shortcut-button')}<p>${desc}</p></article>`).join('')}</div>`;
+  return `<p class="quick-menu-intro">${s.phase==='court'?'常用事务留在主界面；需要深入管理时再打开这里。':'日常只需安排一两件事，其余人物生活和关系会随月份继续变化。'}</p><div class="quick-menu-grid">${rows.map(([kind,key,title,desc])=>`<article class="quick-menu-card">${kind==='tab'?btn(title,'quickTab',[key],'shortcut-button'):btn(title,'modal',[key],'shortcut-button')}<p>${desc}</p></article>`).join('')}</div>`;
 }
 function renderModal(){const m=ui.modal;if(!m)return;let title='',sub='',body='',foot;switch(m.type){
-  case'intro':title='昭宁元年 · 登基';sub='大梁的故事，从这一日开始';body=`<div class="intro-art">${Art.palaceScene()}</div><p class="intro-copy">你是先帝第九女昭宁，年十九。先帝崩逝后，你被推上帝位。大梁朝局未稳：姜禹瀛以太傅身份辅政，许知衡主持内阁，叶承筠与叶家盘根多年，谢无咎替你留意宫门内外的消息。<br><br>朝堂上的每道旨意，都会牵动钱粮、地方与人心；宫墙里的每次相识，也可能成为一段往后的故事。人物有自己的立场和生活，不会只停在原地等你召见。</p><div class="intro-steps"><div class="intro-step"><b>上朝 · 理政</b><p>每月5次朝堂行动，处理国事、家事与政务。</p></div><div class="intro-step"><b>下朝 · 见人</b><p>另有6次宫中安排，可修习、相识、照顾家人或出宫。</p></div><div class="intro-step"><b>就寝 · 过月</b><p>推进钱粮、工程、人物往来与故事后续。</p></div></div>${btn('开始执政','close',[],'primary btn')}`;break;
+  case'intro':title='昭宁元年 · 登基';sub='大梁的故事，从这一日开始';body=`<div class="intro-art">${Art.palaceScene()}</div><p class="intro-copy">你是先帝第九女昭宁，年十九。先帝崩逝后，你被推上帝位。大梁朝局未稳：姜禹瀛以太傅身份辅政，许知衡主持内阁，叶承筠与叶家盘根多年，谢无咎替你留意宫门内外的消息。<br><br>朝堂上的每道旨意，都会牵动钱粮、地方与人心；宫墙里的每次相识，也可能成为一段往后的故事。人物有自己的立场和生活，不会只停在原地等你召见。</p><div class="intro-steps"><div class="intro-step"><b>上朝 · 理政</b><p>上朝处理国事、奏报与朝臣家事，挑一两件重点即可。</p></div><div class="intro-step"><b>下朝 · 见人</b><p>下朝可修习、见人、照顾家人或出宫，不必做完所有事。</p></div><div class="intro-step"><b>就寝 · 过月</b><p>推进钱粮、工程、人物往来与故事后续。</p></div></div>${btn('开始执政','close',[],'primary btn')}`;break;
 case'quickMenu':title=s.phase==='court'?'朝堂事务':'宫中事务';sub='按用途整理的快捷入口';body=quickMenuBody();foot='原有系统仍然保留；这里仅合并入口，不会跳过对应玩法。';break;
   case'profile':title='档案';sub='A LIFE BEYOND THE THRONE';body=profileBody(m.id);foot='好感、爱情、忠诚分别计算。';break;
   case'relations':title='人物关系';sub='RELATIONSHIPS';body=relationsBody();break;
@@ -191,7 +222,7 @@ case'quickMenu':title=s.phase==='court'?'朝堂事务':'宫中事务';sub='按�
   case'settings':title='存档与设置';sub='KEEP YOUR STORY';body=`<p class="intro-copy" style="font-size:13px">进度自动保存在本浏览器。导出可备份，也可换浏览器继续玩。</p><div class="settings-grid" style="margin-top:23px">${btn('导出存档','export',[],'primary')}${btn('导入存档','import',[])}${btn('本朝家史','modal',['history'])}${btn('重新开局','resetConfirm',[],'danger')}</div><input type="file" id="import-file" class="export-input" accept="application/json,.json"><div class="notice">清理浏览器数据会丢失进度，请定期导出。</div>`;break;
   case'resetConfirm':title='重新开局';sub='A NEW BEGINNING';body=`<p class="intro-copy">将替换当前进度。建议先导出存档。</p><div class="inline-actions">${btn('先导出存档','export',[],'primary')}${btn('确认重开','reset',[],'danger')}</div>`;break;
   case'succession':title='传位';sub='THE DYNASTY CONTINUES';body=`<p class="intro-copy">传位给${esc(game.npc(m.id)?.name)}，以新帝继续游玩。国家与事件保留。</p><div class="inline-actions">${btn('确认传位','run',['succession',[m.id]],'primary')}</div>`;break;
-  default:title='玩法';sub='';body=`<div class="help-list">${btn('新手引导','modal',['tutorial'],'primary btn')}<p><b>每月怎么走</b><br>上朝有5次行动，下朝另有6次安排；点「就寝」才会结算并进入下月，未用完的次数不会折现。</p><p><b>地图与地方</b><br>拖动地图、滚轮缩放。点击大梁城池可看人口、民心、守军、知府和产出；点击外国区域可查看国家关系并派使者。</p><p><b>钱粮与军务</b><br>税收、粮食、木材、铁矿、战马和军饷彼此影响。建设要先付资源，工程完成后才会产生收益；训练、征兵和守边也要花费。</p><p><b>朝堂与案件</b><br>国事、家事处理当月奏报与人物事件；官员、案件、建设和他国记事收在「更多事务」。决定会改变资源、稳定、民心或人物关系。</p><p><b>人物与故事</b><br>从顶部「人间簿」查看人物性格、家世、家谱和近况。闲谈、关心、赏赐、邀约等互动会留下记忆；NPC也会自主交往，故事会跨月推进。</p><p><b>内廷与传承</b><br>选秀、后宫、子女、修习、宝物和出宫仍可游玩。好感、爱情、忠诚分别计算；成年、亲缘和本人意愿等条件会影响关系互动。</p><p><b>存档</b><br>进度保存在当前浏览器。定期导出 JSON 存档，换设备或浏览器时可导入继续。</p></div>`;
+  default:title='玩法';sub='';body=`<div class="help-list">${btn('新手引导','modal',['tutorial'],'primary btn')}<p><b>每月怎么走</b><br>上朝处理国事，下朝安排日常。每阶段挑一两件重点即可，不必把次数用完；点「就寝」才会结算并进入下月。</p><p><b>地图与地方</b><br>拖动地图、滚轮缩放。点击大梁城池可看人口、民心、守军、知府和产出；点击外国区域可查看国家关系并派使者。</p><p><b>钱粮与军务</b><br>税收、粮食、木材、铁矿、战马和军饷彼此影响。建设要先付资源，工程完成后才会产生收益；训练、征兵和守边也要花费。</p><p><b>朝堂与案件</b><br>国事、家事处理当月奏报与人物事件；官员、案件、建设和他国记事收在「更多事务」。决定会改变资源、稳定、民心或人物关系。</p><p><b>人物与故事</b><br>从顶部「人间簿」查看人物性格、家世、家谱和近况。闲谈、关心、赏赐、邀约等互动会留下记忆；NPC也会自主交往，故事会跨月推进。</p><p><b>内廷与传承</b><br>选秀、后宫、子女、修习、宝物和出宫仍可游玩。好感、爱情、忠诚分别计算；成年、亲缘和本人意愿等条件会影响关系互动。</p><p><b>存档</b><br>进度保存在当前浏览器。定期导出 JSON 存档，换设备或浏览器时可导入继续。</p></div>`;
  }
  $('modal-root').innerHTML=modalShell(title,sub,body,foot,m.type==='intro'?'onboarding':'');const first=$('modal-root').querySelector('.close');if(first)first.focus({preventScroll:true});
  const file=$('import-file');if(file)file.addEventListener('change',async()=>{const f=file.files[0];if(!f)return;try{if(f.size>8000000)throw Error('文件太大');const parsed=JSON.parse(await f.text()),migrated=new LiangGame(parsed).s;if(!LiangGame.validate(migrated))throw Error('存档格式不完整');game=new LiangGame(migrated);s=game.s;ui.tab=s.phase==='court'?'策':'内';ui.selected=null;ui.mapReady=false;close();save();render();toast('存档已导入。');}catch(e){toast('导入失败：'+e.message+'。原进度保留。');}});
