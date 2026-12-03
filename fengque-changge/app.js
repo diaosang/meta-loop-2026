@@ -324,6 +324,8 @@ case'quickMenu':title=s.phase==='court'?'朝堂事务':'宫中事务';sub='按�
    {id:'shen_trade',text:'东市有家铺子卖的木尺不准，工部的人已经退了货。臣倒觉得这是好事，早发现总比上了梁才发现强。'}
   ]
  };
+
+ Object.assign(LIFE_DIALOGUES,window.FENGQUE_DIALOGUE_V2||{});
  function lifeHash(value){let n=2166136261;for(const ch of String(value)){n^=ch.charCodeAt(0);n=Math.imul(n,16777619);}return n>>>0;}
  function lifeInitialPlace(p){
   if(LIFE_SCHEDULE[p.id])return LIFE_SCHEDULE[p.id][0];
@@ -392,16 +394,26 @@ case'quickMenu':title=s.phase==='court'?'朝堂事务':'宫中事务';sub='按�
  function lifeMakeConversation(id){
   const p=game.npc(id);if(!p||!p.dialogueSession)return;
   const l=lifeEnsure(),m=l.people[id],place=lifeRoom(m.place),rows=LIFE_DIALOGUES[id]||[];
-  const available=rows.filter(row=>(!row.when||row.when())&&!m.usedDialogue.includes(row.id));
-  let row=null;
-  if(available.length){row=available[lifeHash(s.seed+':'+id+':'+s.turn+':'+l.slot+':'+m.usedDialogue.length)%available.length];m.usedDialogue.push(row.id);m.usedDialogue=m.usedDialogue.slice(-100);}
+  const eligible=rows.filter(row=>{try{return !row.when||row.when();}catch{return false;}});
+  let available=eligible.filter(row=>!m.usedDialogue.includes(row.id));
+  if(!available.length){
+   m.dialogueCycle=(m.dialogueCycle||0)+1;
+   m.usedDialogue=(m.usedDialogue||[]).slice(-4);
+   available=eligible.filter(row=>!m.usedDialogue.includes(row.id));
+  }
+  if(!available.length)available=rows.filter(row=>!m.usedDialogue.includes(row.id));
+  const row=available.length?available[lifeHash(s.seed+':'+id+':'+s.turn+':'+l.slot+':'+(m.dialogueCycle||0)+':'+m.usedDialogue.length)%available.length]:null;
+  if(row){m.usedDialogue.push(row.id);m.usedDialogue=m.usedDialogue.slice(-100);}
   const original=p.dialogueSession,line=row?.text||original.opener||p.name+'今日手头有些事，等忙完了再慢慢说。';
-  const topicKey=row?.id?.split('_').slice(1).join('_')||'';
-  const topicNames={ledger:'北仓旧账',stability:'朝局近况',book:'祖父旧稿',cool:'彼此分寸',daily:'书房日常',grain:'仓廪与钱粮',memory:'旧日讲义',rule:'朝中议论',case:'未核实的线索',cat:'值房白猫',watch:'宫门外的人',private:'自己的闲事',family:'家里的小事',debt:'叶家旧账',market:'东市账法',brother:'叶锦近况',business:'铺面账目',chess:'一盘残局',father:'父亲的安排',letter:'母亲的家书',garden:'海棠花开',music:'琴谱',open:'窗下白猫',low:'宫中近况',army:'军中近况',old:'老兵的药钱',bow:'校场新弓',bridge:'城南断桥',trade:'木尺与工料'};
-  original.title=topicNames[topicKey]||original.topic||'近日的小事';original.setting=place.name;
-  original.paragraphs=[{kind:'stage',text:LIFE_TIMES[Math.min(6,l.slot)]+' · '+m.activity},{kind:'npc',text:line}];
-  original.opener=line;original.topic=original.title;
-  m.lastContact=s.turn*7+l.slot;m.memories.unshift({turn:s.turn,slot:l.slot,text:'与女帝谈起'+original.title+'。',kind:'交谈'});m.memories=m.memories.slice(0,20);
+  original.title=row?.topic||original.topic||'近日的小事';original.setting=place.name;
+  const paragraphs=[{kind:'stage',text:LIFE_TIMES[Math.min(6,l.slot)]+' · '+m.activity}];
+  if(row?.scene)paragraphs.push({kind:'stage',text:row.scene});
+  paragraphs.push({kind:'npc',text:line});
+  if(row?.tail)paragraphs.push({kind:'stage',text:row.tail});
+  original.paragraphs=paragraphs;original.opener=line;original.topic=original.title;
+  m.lastContact=s.turn*7+l.slot;m.lastDialogue=row?.id||'fallback';
+  m.memories.unshift({turn:s.turn,slot:l.slot,text:'与女帝谈起'+original.title+'：'+line,kind:'交谈'});
+  m.memories=m.memories.slice(0,20);game.record(p,'今日与女帝谈及「'+original.title+'」。');
  }
  function lifePeopleIn(roomId){return s.people.filter(p=>p&&!p.dead&&p.id!==s.player.id&&lifeEnsure().people[p.id]?.place===roomId);}
  function lifePersonCard(p){
@@ -484,6 +496,11 @@ case'quickMenu':title=s.phase==='court'?'朝堂事务':'宫中事务';sub='按�
   @media(max-width:1050px){.life-room-grid{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));top:88px}.life-room{padding:6px}.life-room-people{gap:3px;padding-top:5px}.life-person{min-width:90px;padding:3px}.life-person-copy small{font-size:8px}.life-map-head h2{font-size:20px}.life-time-box{padding:6px 8px}}
   `;
   document.head.appendChild(style);
+ }
+
+ if(!s.flags.narrativeRewriteV1){
+  if(!s.stories.some(x=>x.def==='xu_rainletter'))game.startStory('xu_rainletter');
+  s.flags.narrativeRewriteV1=true;
  }
  lifeAddStyle();
 

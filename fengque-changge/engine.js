@@ -359,7 +359,7 @@ class LiangGame {
   if(kind==='chat'){
     const tier=this.dialogueTier(p),session=this.createConversation(p,tier);
     p.dialogueSession=session;p.chatCount=(p.chatCount||0)+1;
-    effects.push(this.changeNPC(p,'friend',5));
+    const firstTalk=p.chatCount===1,softFirst=firstTalk&&['温柔识局','明朗直率','精明慷慨'].includes(p.personality);if(softFirst)effects.push(this.changeNPC(p,'friend',1));
     this.record(p,'与女帝闲谈，谈及'+session.topic+'。');
     this.log(p.name+'：“'+session.opener+'”','action',id);
     return {ok:true,message:p.name+'：'+session.opener,dialogue:{id}};
