@@ -10,7 +10,7 @@
  function save(){try{localStorage.setItem(KEY,JSON.stringify(s));$('save-status')&&($('save-status').textContent='已自动存档');}catch{$('save-status')&&($('save-status').textContent='存储已满，请导出存档');}}
  function toast(t){clearTimeout(toastTimer);$('toast').innerHTML=noteText(t);$('toast').classList.add('show');toastTimer=setTimeout(()=>$('toast').classList.remove('show'),5200);}
  function act(method,args=[],after){let res;try{res=game[method](...args);}catch(err){console.error(err);toast('操作失败，请导出存档并反馈。');return;}
-  if(res.ok){if(res.dialogue)ui.modal={type:'conversation',id:res.dialogue.id};ui.lastFeedback=res.message;ui.feed='all';if(after)after();save();render();if(ui.modal)renderModal();document.querySelector('.feed')?.scrollTo(0,0);toast('已记录：'+res.message.slice(0,150)+(res.message.length>150?'…':''));}
+  if(res.ok){if(res.dialogue)ui.modal={type:'conversation',id:res.dialogue.id};ui.lastFeedback=res.message;ui.feed='all';if(after)after();save();render();if(ui.modal)renderModal();document.querySelector('.feed')?.scrollTo(0,0);if(!res.dialogue)toast('已记录：'+res.message.slice(0,150)+(res.message.length>150?'…':''));}
   else toast(res.message);
  }
  function open(type,id=null,extra={}){if(ui.modal)modalTrail.push({...ui.modal});ui.lastFeedback='';ui.modal={type,id,...extra};renderModal();}
