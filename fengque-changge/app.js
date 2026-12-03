@@ -10,7 +10,7 @@
  function save(){try{localStorage.setItem(KEY,JSON.stringify(s));$('save-status')&&($('save-status').textContent='已自动存档');}catch{$('save-status')&&($('save-status').textContent='存储已满，请导出存档');}}
  function toast(t){clearTimeout(toastTimer);$('toast').innerHTML=noteText(t);$('toast').classList.add('show');toastTimer=setTimeout(()=>$('toast').classList.remove('show'),5200);}
  function act(method,args=[],after){let res;try{res=game[method](...args);}catch(err){console.error(err);toast('操作失败，请导出存档并反馈。');return;}
-  if(res.ok){if(res.dialogue)ui.modal={type:'conversation',id:res.dialogue.id};ui.lastFeedback=res.dialogue?'':res.message;ui.feed='all';if(after)after();save();render();if(ui.modal)renderModal();document.querySelector('.feed')?.scrollTo(0,0);if(!res.dialogue)toast('已记录：'+res.message.slice(0,150)+(res.message.length>150?'…':''));}
+  if(res.ok){if(s.phase==='private'&&method!=='nextTurn'&&['interact','gift','practice','outing','childCare','dismissConsort','agency'].includes(method))lifeAfterAction(method,args);if(res.dialogue)ui.modal={type:'conversation',id:res.dialogue.id};ui.lastFeedback=res.dialogue?'':res.message;ui.feed='all';if(after)after();save();render();if(ui.modal)renderModal();document.querySelector('.feed')?.scrollTo(0,0);if(!res.dialogue)toast('已记录：'+res.message.slice(0,150)+(res.message.length>150?'…':''));}
   else toast(res.message);
  }
  function open(type,id=null,extra={}){if(ui.modal)modalTrail.push({...ui.modal});ui.lastFeedback='';ui.modal={type,id,...extra};renderModal();}
@@ -234,7 +234,257 @@ case'quickMenu':title=s.phase==='court'?'朝堂事务':'宫中事务';sub='按�
  const file=$('import-file');if(file)file.addEventListener('change',async()=>{const f=file.files[0];if(!f)return;try{if(f.size>8000000)throw Error('文件太大');const parsed=JSON.parse(await f.text()),migrated=new LiangGame(parsed).s;if(!LiangGame.validate(migrated))throw Error('存档格式不完整');game=new LiangGame(migrated);s=game.s;ui.tab=s.phase==='court'?'策':'内';ui.selected=null;ui.mapReady=false;close();save();render();toast('存档已导入。');}catch(e){toast('导入失败：'+e.message+'。原进度保留。');}});
  }
  function exportSave(){const blob=new Blob([JSON.stringify(s,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`梁宫-昭宁${Math.floor(s.turn/12)+1}年${s.turn%12+1}月.json`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('存档已导出。');}
- const handlers={
+ 
+ /* LIFE_SIM_2D_V1 — lightweight 2D palace life layer */
+ const LIFE_ROOMS=[
+  {id:'study',name:'藏书阁',mark:'文',desc:'读书、批阅与静坐',tone:'book'},
+  {id:'garden',name:'御花园',mark:'花',desc:'散步、会友与闲谈',tone:'garden'},
+  {id:'inner',name:'后苑偏殿',mark:'居',desc:'起居、家书与琴声',tone:'inner'},
+  {id:'court',name:'前朝廊下',mark:'朝',desc:'朝臣往来与议事',tone:'court'},
+  {id:'office',name:'值房',mark:'务',desc:'当值、查案与理账',tone:'office'},
+  {id:'training',name:'校场',mark:'武',desc:'练兵、骑射与巡查',tone:'training'}
+ ];
+ const LIFE_TIMES=['辰时','巳时','午时','未时','申时','酉时','戌时'];
+ const LIFE_SCHEDULE={
+  xu:['study','court','study','garden','study','study'],jiang:['court','study','court','garden','court','study'],
+  xie:['office','office','garden','office','office','office'],ye:['office','court','office','inner','office','inner'],
+  'ye-zhen':['study','office','garden','study','garden','inner'],'ye-jin':['inner','garden','garden','study','garden','inner'],
+  lu:['training','court','training','garden','training','training'],pei:['court','study','court','garden','court','study'],
+  shen:['office','court','office','garden','office','office']
+ };
+ const LIFE_GOALS={
+  xu:'把政务办妥，不因私交改了原则',jiang:'稳住朝局，也守住自己认定的秩序',
+  xie:'把未查明的线索查清，不让传闻变成证据',ye:'护住叶家的产业，也替自己留一条退路',
+  'ye-zhen':'把家中账目理清，学会自己作主','ye-jin':'在家族安排之外，慢慢过自己的日子',
+  lu:'照看边军和旧部，不让军中再拖欠',pei:'让规矩真正落到每个人身上',shen:'把该修的桥修好，每一笔工料都要对得上'
+ };
+ const LIFE_ACTIVITY={
+  xu:['在案前核对河工旧册','把几处不同的账目重新誊了一遍','将待批文书按轻重排好','翻看祖父留下的旧稿'],
+  jiang:['校订经筵讲义','听门生汇报近日差事','把旧日章程重新读了一遍','在廊下歇脚，仍想着朝中的事'],
+  xie:['翻看今日递来的线报','检查值房门窗与出入名册','给白猫添了清水，顺手收起一页卷宗','独自整理案头的旧档'],
+  ye:['核对户部本月收支','同属官商量一笔工料','看完账册后给家里写了几行字','把一笔旧债重新算了一遍'],
+  'ye-zhen':['核对铺面送来的账册','在棋盘前摆了一局残局','把两处重复记账的地方圈了出来','到庭院走了一圈，顺便想事情'],
+  'ye-jin':['练了半段琴，最后几句仍不太顺','把母亲寄来的家书读了两遍','在院里看新开的花','把琴谱收好，独自在廊下坐了片刻'],
+  lu:['到校场看新兵练弓','检查军械与马匹','替一名旧部问了药钱','练完骑射才想起还没用午膳'],
+  pei:['把一份旧案抄录重新核过','在案头写弹章，写到一半又删去两句','同御史台属官核对证词','去藏书阁查一条旧例'],
+  shen:['查看工部送来的桥梁图样','和工匠核对木料尺寸','把一份报价退回去重算','给江南家中回信']
+ };
+ const LIFE_DIALOGUES={
+  xu:[
+   {id:'xu_ledger',when:()=>s.grain<1500,text:'北仓的账我又核了一遍。缺口不是最大的麻烦，麻烦的是每一处都有人说自己只经手了半日。'},
+   {id:'xu_stability',when:()=>s.stability<45,text:'近来朝中求稳的声音多了。臣不反对稳，只是若把所有旧弊都留着，明年还会有人拿同一本账来求稳。'},
+   {id:'xu_book',text:'祖父留下的那册旧稿，臣近日又翻了几页。以前只觉得他批注严厉，如今才看出，他也有几处拿不准的地方。'},
+   {id:'xu_cool',when:()=>game.npc('xu')?.friend<30,text:'陛下今日若是为公事召臣，臣便先说公事。私下的闲话，臣一时还不知从何说起。'},
+   {id:'xu_daily',text:'今日并没有什么新鲜事。倒是书房窗边漏了些雨，臣让人修过，书页总算没再受潮。'}
+  ],
+  jiang:[
+   {id:'jiang_grain',when:()=>s.grain<1300,text:'国库与仓廪都不宽裕，陛下近来要多留心。臣不是劝您一味收紧，只是有些开支，不能等到断了才想起裁减。'},
+   {id:'jiang_stability',when:()=>s.stability<50,text:'这几日求见的人比往常多。有人为地方，有人为家族，也有人只是怕自己被落下。臣已叫门房照次序登记，不必件件都立刻答复。'},
+   {id:'jiang_memory',text:'臣昨日整理旧讲义，翻到您年幼时写的一页字。那时横画总收不住，如今倒比臣写得稳了。'},
+   {id:'jiang_rule',text:'今日有位门生来问，若陛下不采纳他的建议，该如何自处。臣只告诉他，进言是臣子的本分，听不听是陛下的权柄。'}
+  ],
+  xie:[
+   {id:'xie_case',when:()=>s.pending.filter(x=>x&&!x.resolved).length>2,text:'近日递来的消息不少，能核实的却没几条。奴才已经让人分了册，免得一句传闻转过几道手，就成了御前的定论。'},
+   {id:'xie_cat',text:'那只白猫今日又把鱼叼走了。奴才问过值房几个人，人人都说没喂，猫倒是一天比一天圆。'},
+   {id:'xie_watch',text:'宫门外有个人连着三日来问同一件事。奴才没拦他，只叫人记下每回同行的是谁。急着赶人的话，反而容易漏掉东西。'},
+   {id:'xie_private',text:'奴才今日想告半日假，去城西取几册订好的旧书。不是案卷，是些闲书。陛下不必笑，奴才也有不查人的时候。'}
+  ],
+  ye:[
+   {id:'ye_money',when:()=>s.money<900,text:'户部近来算账算得仔细，连臣家里都有人问起国库的余银。臣已让人把公私账分开，省得日后说不清。'},
+   {id:'ye_family',text:'家里小女儿近来认字，寄来一张纸，整张只写了一个“叶”字，最后一笔还拖到了纸外。夫人说不能夸得太早，臣倒觉得她写得挺有意思。'},
+   {id:'ye_debt',text:'叶家的旧账并不都在臣手里。陛下若要查，臣可以把自己经手的部分先交出来，旁的也得给臣些时日去问。'},
+   {id:'ye_market',text:'东市有家铺子换了账法，把赊账与现银分开记。看着麻烦，月底倒少了许多争执。臣打算让户部也试一试。'}
+  ],
+  'ye-zhen':[
+   {id:'yezhen_brother',text:'叶锦前些日子寄回来的信比从前短了。我本来想问他是不是遇到什么事，写到一半又觉得，问得太紧，他未必愿意答。'},
+   {id:'yezhen_business',text:'家中两间铺子的账已经对上了。不是少银子，是掌柜把旧账誊了两遍。母亲还说我查得太细，可账这种东西，差一文也是差。'},
+   {id:'yezhen_chess',text:'昨日那盘棋我想了许久，最后还是没走出好手。倒不是输不起，只是明明看见了漏洞，却没能及时补上。'},
+   {id:'yezhen_father',text:'父亲总觉得我该多替家里想一步。我知道他的难处，只是有些事若总由我替别人决定，迟早会有人觉得我管得太多。'}
+  ],
+  'ye-jin':[
+   {id:'yejin_letter',text:'母亲的信我已经回了。只写了宫里近来的天气和新开的花，没有把那些不太好说的话也写进去。'},
+   {id:'yejin_garden',text:'御花园那株海棠开得比我想的早。我前几日还以为花苞要再等些日子，今早路过，已经落了几瓣在石阶上。'},
+   {id:'yejin_music',text:'我最近练琴总在最后一段出错。哥哥小时候总笑我记不住谱子，可他自己下棋时，也常把同一处走错。'},
+   {id:'yejin_open',when:()=>game.npc('ye-jin')?.friend>28,text:'我今日原本想说一件很小的事，怕您觉得无聊，想了想还是说吧。昨晚那只白猫又跑到窗下了，谢大人说它认得路，我倒觉得它只是认得鱼。'},
+   {id:'yejin_low',when:()=>game.npc('ye-jin')?.friend<12,text:'宫里待得惯不惯，这句话家里问过许多回。其实都还好，只是有些事情，我还得慢慢学着自己拿主意。'}
+  ],
+  lu:[
+   {id:'lu_army',when:()=>s.morale<40,text:'边营里有人把旧靴底补了三回，还舍不得换新的。军饷若再拖下去，嘴上不说，心里总会有数。'},
+   {id:'lu_old',text:'前些日子买药的那位老兵能自己走到营门口了。年轻人还笑他慢，他倒说走得慢也好，总算还能看着操练。'},
+   {id:'lu_bow',text:'校场新送来的弓比旧的轻，拉起来却更费劲。几个年轻人不服气，非要比试，最后一个个都说是弓的问题。'}
+  ],
+  pei:[
+   {id:'pei_case',when:()=>s.cases.some(c=>!c.closed),text:'那桩旧案今日又有了些眉目。臣不急着定谁的罪，先把漏掉的证词补上。规矩若只在顺手时才用，就没有用处。'},
+   {id:'pei_family',text:'臣把同族叔父写进了弹劾折子。家中来信问臣是否后悔，臣没有回。若有证据，便不能因为同姓而改字。'},
+   {id:'pei_rule',text:'今日在廊下听见两位小吏争一条旧例，谁也不肯让。臣本想过去，后来想了想，让他们先把各自依据写出来也好。'}
+  ],
+  shen:[
+   {id:'shen_bridge',text:'城南那座桥的木料已经量过。工匠说旧料还能用一半，臣让他们把尺寸写在纸上，不能只凭一句“看着还行”。'},
+   {id:'shen_debt',when:()=>s.money<1000,text:'江南家里又问起旧债何时能还。臣没有催户部，只把账单重新誊了一份，免得哪日要用时找不着。'},
+   {id:'shen_trade',text:'东市有家铺子卖的木尺不准，工部的人已经退了货。臣倒觉得这是好事，早发现总比上了梁才发现强。'}
+  ]
+ };
+ function lifeHash(value){let n=2166136261;for(const ch of String(value)){n^=ch.charCodeAt(0);n=Math.imul(n,16777619);}return n>>>0;}
+ function lifeInitialPlace(p){
+  if(LIFE_SCHEDULE[p.id])return LIFE_SCHEDULE[p.id][0];
+  if(p.consort)return 'inner';
+  if(p.office&&p.office!=='候补官员')return 'court';
+  if(p.hobby==='骑射')return 'training';
+  if(['琴艺','花草','小动物'].includes(p.hobby))return 'garden';
+  return 'study';
+ }
+ function lifeGoal(p){return LIFE_GOALS[p.id]||(p.consort?'把自己的日子过好，慢慢熟悉宫里的规矩':p.office?'把眼前差事办稳，也顾好家中事务':'照看家人，留些时日给自己喜欢的事');}
+ function lifeEnsure(){
+  if(!s.living||typeof s.living!=='object')s.living={version:1,turn:s.turn,slot:0,people:{},events:[],lastPairTurn:-1};
+  const l=s.living;l.people=l.people||{};l.events=l.events||[];
+  if(l.turn!==s.turn){l.turn=s.turn;l.slot=0;l.lastPairTurn=-1;}
+  for(const p of s.people){
+   if(!p||p.dead||p.id===s.player.id)continue;
+   let m=l.people[p.id];
+   if(!m)m=l.people[p.id]={place:lifeInitialPlace(p),activity:'在自己的住处处理日常琐事',mood:'平静',goal:lifeGoal(p),memories:[],usedDialogue:[],lastContact:-1};
+   m.memories=m.memories||[];m.usedDialogue=m.usedDialogue||[];m.goal=m.goal||lifeGoal(p);
+   if(!LIFE_ROOMS.some(r=>r.id===m.place))m.place=lifeInitialPlace(p);
+  }
+  return l;
+ }
+ function lifeRoom(id){return LIFE_ROOMS.find(r=>r.id===id)||LIFE_ROOMS[0];}
+ function lifeActivity(p,slot){
+  const rows=LIFE_ACTIVITY[p.id];
+  if(rows&&rows.length)return rows[lifeHash(p.id+':'+s.turn+':'+slot)%rows.length];
+  if(p.hobby==='琴艺')return '练了一段新曲，停下来时还在默记指法';
+  if(p.hobby==='骑射')return '练过弓后检查护腕，把不稳的动作重新做了一遍';
+  if(p.hobby==='弈棋')return '在棋盘前摆了一局残局，试了几种走法';
+  if(p.hobby==='商道')return '把一笔进出账重新核算，顺手记下新的价钱';
+  if(p.hobby==='花草')return '照看廊下的花木，剪去几片枯叶';
+  if(p.office&&p.office!=='候补官员')return '处理手边差事，等候下一份文书';
+  return '把自己的事情料理妥当，留了些时辰休息';
+ }
+ function lifeMemorize(p,text,kind='行迹'){
+  const m=lifeEnsure().people[p.id];if(!m)return;
+  m.memories.unshift({turn:s.turn,slot:s.living.slot,text,kind});m.memories=m.memories.slice(0,20);
+ }
+ function lifeRecord(text,actors=[]){
+  const l=lifeEnsure();l.events.unshift({turn:s.turn,slot:l.slot,text,actors:actors.slice()});l.events=l.events.slice(0,24);
+  for(const id of actors){const p=game.npc(id);if(p){game.record(p,text);lifeMemorize(p,text,'人物往来');}}
+  game.log('宫苑行止：'+text,'world',actors[0]||null);
+ }
+ function lifeAdvance(method,args){
+  const l=lifeEnsure();if(l.slot>=6)return;
+  l.slot=Math.min(6,l.slot+1);
+  const slot=Math.min(5,l.slot),people=s.people.filter(p=>p&&!p.dead&&p.id!==s.player.id);
+  for(const p of people){
+   const m=l.people[p.id],plan=LIFE_SCHEDULE[p.id];
+   if(plan)m.place=plan[slot];
+   else if(p.consort)m.place=['inner','garden','inner','study','garden','inner'][slot];
+   else if(p.office&&p.office!=='候补官员')m.place=['court','study','court','office','court','study'][slot];
+   else m.place=['garden','study','garden','inner','study','inner'][slot];
+   m.activity=lifeActivity(p,slot);
+   if((p.loyalty||0)<25)m.mood='戒备';else if((p.friend||0)<8)m.mood='生疏';else m.mood=['平静','手头有事','略有倦意','心绪平和'][lifeHash(p.id+':'+s.turn+':'+slot)%4];
+  }
+  const siblingA=game.npc('ye-jin'),siblingB=game.npc('ye-zhen'),aState=siblingA&&l.people[siblingA.id],bState=siblingB&&l.people[siblingB.id];
+  if(slot===2&&aState&&bState&&aState.place===bState.place&&l.lastPairTurn!==s.turn){
+   l.lastPairTurn=s.turn;lifeRecord('叶桢在庭院碰见叶锦，先问起前几日送回家的信。叶锦没有立刻答，只把琴谱合上；两人并肩走了一段，谁也没急着把话说完。',['ye-jin','ye-zhen']);return;
+  }
+  const actor=people.length?people[lifeHash(s.seed+':'+s.turn+':'+slot+':'+method)%people.length]:null;
+  if(actor)lifeRecord(actor.name+lifeEnsure().people[actor.id].activity+'。',[actor.id]);
+ }
+ function lifeMakeConversation(id){
+  const p=game.npc(id);if(!p||!p.dialogueSession)return;
+  const l=lifeEnsure(),m=l.people[id],place=lifeRoom(m.place),rows=LIFE_DIALOGUES[id]||[];
+  const available=rows.filter(row=>(!row.when||row.when())&&!m.usedDialogue.includes(row.id));
+  let row=null;
+  if(available.length){row=available[lifeHash(s.seed+':'+id+':'+s.turn+':'+l.slot+':'+m.usedDialogue.length)%available.length];m.usedDialogue.push(row.id);m.usedDialogue=m.usedDialogue.slice(-100);}
+  const original=p.dialogueSession,line=row?.text||original.opener||p.name+'今日手头有些事，等忙完了再慢慢说。';
+  original.title=row?.id?.split('_').slice(1).join(' ')||original.topic||'近日的小事';original.setting=place.name;
+  original.paragraphs=[{kind:'stage',text:LIFE_TIMES[Math.min(6,l.slot)]+' · '+m.activity},{kind:'npc',text:line}];
+  original.opener=line;original.topic=original.title;
+  m.lastContact=s.turn*7+l.slot;m.memories.unshift({turn:s.turn,slot:l.slot,text:'与女帝谈起'+original.title+'。',kind:'交谈'});m.memories=m.memories.slice(0,20);
+ }
+ function lifePeopleIn(roomId){return s.people.filter(p=>p&&!p.dead&&p.id!==s.player.id&&lifeEnsure().people[p.id]?.place===roomId);}
+ function lifePersonCard(p){
+  const m=lifeEnsure().people[p.id],selected=ui.lifeSelected===p.id;
+  return '<button class="life-person '+(selected?'selected':'')+'" data-do="lifeSelect" data-args="'+esc(JSON.stringify([p.id]))+'"><span class="life-avatar">'+Art.portrait(p)+'</span><span class="life-person-copy"><b>'+esc(p.name)+'</b><small>'+esc(m.activity)+'</small></span></button>';
+ }
+ function privateScene(){
+  const l=lifeEnsure(),time=LIFE_TIMES[Math.min(6,l.slot)],remaining=s.privateAP;
+  const rooms=LIFE_ROOMS.map(room=>{
+   const people=lifePeopleIn(room.id),shown=people.slice(0,4);
+   return '<section class="life-room '+room.tone+'"><button class="life-room-head" data-do="lifeRoom" data-args="'+esc(JSON.stringify([room.id]))+'"><span class="life-room-mark">'+room.mark+'</span><span><b>'+room.name+'</b><small>'+room.desc+'</small></span><span class="life-room-count">'+people.length+'人</span></button><div class="life-room-people">'+(shown.map(lifePersonCard).join('')||'<span class="life-room-empty">此处暂静</span>')+(people.length>4?'<span class="life-room-more">另有 '+(people.length-4)+' 人</span>':'')+'</div></section>';
+  }).join('');
+  return '<section class="map-area life-map"><div class="life-map-head"><div><span class="eyebrow">PALACE LIFE · 2D SIMULATION</span><h2>宫苑行止</h2><p>人物各有去处。点击头像，看看他此刻在做什么。</p></div><div class="life-time-box"><b>'+time+'</b><small>昭宁'+(Math.floor(s.turn/12)+1)+'年 · '+(s.turn%12+1)+'月　安排 '+(6-remaining)+'/6</small></div></div><div class="life-room-grid">'+rooms+'</div><div class="life-map-foot"><span>人物会随时辰更换地点 · 行迹会写入记事</span>'+btn('清除选择','lifeClear',[],'link-btn')+'</div></section>';
+ }
+ const oldPrivateDesk=privateDesk;
+ privateDesk=function(){
+  if(ui.tab!=='内')return oldPrivateDesk();
+  const l=lifeEnsure();
+  if(ui.lifeRoomFilter){
+   const room=lifeRoom(ui.lifeRoomFilter),people=lifePeopleIn(room.id);
+   return deskTitle(room.name,room.desc+' · '+people.length+'人',btn('返回宫苑','lifeClear',[],'link-btn'))+'<div class="life-room-list">'+(people.map(lifePersonCard).join('')||empty('这里暂时没有人。'))+'</div>';
+  }
+  const p=ui.lifeSelected?game.npc(ui.lifeSelected):null;
+  if(p&&!p.dead){
+   const m=l.people[p.id],room=lifeRoom(m.place);
+   return deskTitle(esc(p.name)+' · '+room.name,esc(p.office||'宫中人物')+'　·　'+esc(p.personality||'性情未详'),btn('返回人物总览','lifeClear',[],'link-btn'))+
+    '<div class="life-selected-card"><div class="life-selected-portrait">'+Art.portrait(p)+'</div><div class="life-selected-main"><div class="life-current"><b>'+esc(m.activity)+'</b><span>'+esc(m.mood)+'</span></div><p>'+esc(m.goal)+'</p><div class="life-meters"><span>好感 <b>'+num(p.friend||0)+'</b></span><span>忠诚 <b>'+num(p.loyalty||0)+'</b></span><span>情意 <b>'+num(p.love||0)+'</b></span></div></div><div class="life-selected-actions">'+btn('聊聊近况','lifeTalk',[],'primary',s.privateAP<=0)+btn('关心','lifeCare',[],'',s.privateAP<=0)+btn('一同消遣','lifeActivity',[],'',s.privateAP<=0)+btn('完整档案','profile',[p.id])+'</div></div>';
+  }
+  const events=l.events.slice(0,2);
+  return deskTitle(ui.lifeRoomFilter?lifeRoom(ui.lifeRoomFilter).name+' · 人物':'今日宫中','不需要把每次安排用完。人物会继续自己的日程。',tag('下朝生活'))+
+   '<div class="life-home-desk"><div><h3>刚刚发生</h3>'+(events.map(e=>'<p class="life-event-line">'+esc(e.text)+'</p>').join('')||'<p class="muted-note">宫中暂时安静，各人都在忙自己的事。</p>')+'</div><div><h3>女帝的安排</h3><div class="practice-strip"><span>修习</span>'+[['literature','读书'],['military','习武'],['art','练艺']].map(([k,t])=>btn(t,'run',['practice',[k]],'practice-btn',s.privateAP<=0)).join('')+'</div><div class="inline-actions">'+btn('召见人物','modal',['relations'],'primary')+btn('后宫','modal',['harem'])+btn('家人','modal',['children'])+'</div></div></div>';
+ };
+ function lifeAfterAction(method,args){
+  if(method==='interact'&&args?.[1]==='chat')lifeMakeConversation(args[0]);
+  lifeAdvance(method,args||[]);
+ }
+ function navbar(){
+  const items=s.phase==='court'?[['策','要事','本月奏报与故事'],['户','钱粮','国库、存粮与税收'],['兵','军务','军队与边境']]:[['内','宫苑','人物日程与相处'],['后宫','后宫','选秀与关系'],['重华','家人','照顾子女']];
+  const remaining=s.phase==='court'?s.courtAP:s.privateAP,can=s.phase==='court'?5:6;
+  return '<nav class="navbar simple-navbar">'+items.map(([k,t,d])=>btn('<b>'+t+'</b><small>'+d+'</small>','tab',[k],'nav-item '+(ui.tab===k&&!ui.selected?'active':''))).join('')+btn('更多','modal',['quickMenu'],'more-menu-btn')+'<span class="nav-remaining">尚余 '+remaining+' / '+can+'</span>'+btn((s.phase==='court'?'下朝':'就寝')+'<small>'+(s.phase==='court'?'安排宫中日常':'结算并进入下月')+'</small>','endPhase',[],'end-turn')+'</nav>';
+ }
+ function conversationBody(id){
+  const p=game.npc(id),d=p?.dialogueSession;if(!p||!d)return empty('这段交谈已经结束。');
+  const head='<div class="conversation-context"><b>'+esc(d.title||d.topic||'近日的小事')+'</b><small>'+esc(d.setting||p.location||'宫中')+' · '+esc(game.date())+'</small></div>';
+  const rows=d.paragraphs?.length?d.paragraphs:(d.opener?[{kind:'npc',text:d.opener}]:[]);
+  const paragraphs=rows.map(row=>row.kind==='stage'?'<p class="conversation-stage">'+esc(row.text)+'</p>':'<div class="conversation-line npc"><small>'+esc(p.name)+'</small><p>'+esc(row.text)+'</p></div>').join('');
+  return head+'<div class="conversation-scene">'+(paragraphs||empty('他今日没有什么想说的。'))+'</div><p class="muted-note">这段交谈已记入人物近况。闲谈不会直接改变政治忠诚。</p>'+btn('结束交谈','close',[],'primary btn');
+ }
+ function lifeAddStyle(){
+  if(document.getElementById('life-sim-2d-style'))return;
+  const style=document.createElement('style');style.id='life-sim-2d-style';
+  style.textContent=`
+  .life-map{background:#e6e2d0;background-image:radial-gradient(#c8c5b0 .7px,transparent .7px);background-size:15px 15px;padding:18px 22px}
+  .life-map-head{display:flex;justify-content:space-between;align-items:flex-start;position:absolute;left:24px;right:24px;top:17px;z-index:2}
+  .life-map-head h2{font-size:24px;font-weight:400;letter-spacing:5px;margin:5px 0}.life-map-head p{font-size:10px;color:#74806f;letter-spacing:1px}
+  .life-time-box{display:flex;flex-direction:column;align-items:flex-end;padding:9px 13px;background:#f7f3e7d9;border:1px solid #c7c4ad;color:#50624f}
+  .life-time-box b{font:22px Georgia,serif;letter-spacing:2px}.life-time-box small{font-size:9px;margin-top:4px}
+  .life-room-grid{position:absolute;left:22px;right:22px;top:93px;bottom:42px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:10px}
+  .life-room{min-width:0;overflow:hidden;border:1px solid #c9c4ad;background:#f5f1e4e8;box-shadow:0 3px 10px #484a3b10;padding:9px 10px;display:flex;flex-direction:column;position:relative}
+  .life-room:after{content:'';position:absolute;inset:5px;border:1px solid #d8d1bc;pointer-events:none}
+  .life-room.garden{background:#edf0df}.life-room.inner{background:#f2e8e2}.life-room.court{background:#ecebe1}.life-room.office{background:#e8ebdf}.life-room.training{background:#eee7d6}
+  .life-room-head{border:0;background:transparent;text-align:left;padding:0 0 8px;display:flex;align-items:center;gap:8px;border-bottom:1px solid #d7d1bc;position:relative;z-index:1}
+  .life-room-head:hover{background:transparent}.life-room-mark{width:27px;height:27px;display:grid;place-items:center;border:1px solid #c8b996;color:#8c7954;background:#faf7eb;font:15px Georgia,serif}
+  .life-room-head b{display:block;font-family:var(--serif);font-weight:500;font-size:14px;color:#415548}.life-room-head small{display:block;font-size:9px;color:#8b8c78;margin-top:2px}
+  .life-room-count{margin-left:auto;font-size:9px;color:#898b78}.life-room-people{display:flex;flex-wrap:wrap;gap:5px;align-content:flex-start;padding-top:8px;overflow:auto;position:relative;z-index:1}
+  .life-person{display:flex;align-items:center;gap:6px;flex:1 1 calc(50% - 5px);min-width:120px;max-width:calc(50% - 2px);padding:4px 5px;background:#fffdf5bb;border:1px solid #ded8c7;text-align:left;overflow:hidden}
+  .life-person:hover,.life-person.selected{background:#e5eadb;border-color:#9ca98b}.life-avatar{width:31px;height:35px;flex:0 0 31px;display:block;overflow:hidden;background:#d8d8c4;border:1px solid #c6c4ad}
+  .life-avatar .portrait-svg{width:100%;height:100%;display:block}.life-person-copy{min-width:0;display:flex;flex-direction:column;gap:3px}
+  .life-person-copy b{font-size:10px;font-weight:600;color:#405447;white-space:nowrap}.life-person-copy small{font-size:9px;line-height:1.35;color:#7f806f;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .life-room-empty,.life-room-more{font-size:10px;color:#999984;padding:6px 2px}.life-map-foot{position:absolute;left:25px;right:25px;bottom:10px;display:flex;justify-content:space-between;align-items:center;font-size:9px;color:#8a8a77}
+  .life-selected-card{display:grid;grid-template-columns:65px minmax(0,1fr) auto;gap:14px;align-items:center;padding:10px 12px;border:1px solid var(--line);background:#f5f2e6}
+  .life-selected-portrait{width:62px;height:76px;overflow:hidden;border:1px solid #d3cbb8;background:#e2dfce}.life-selected-portrait .portrait-svg{width:100%;height:100%}
+  .life-selected-main{min-width:0}.life-current{display:flex;align-items:center;gap:10px}.life-current b{font-size:12px;font-weight:500;color:#43584a}.life-current span{font-size:9px;color:#9b7e56;border:1px solid #ded4c0;padding:3px 6px}
+  .life-selected-main p{font-size:10px;color:#8a8775;margin-top:6px}.life-meters{display:flex;gap:16px;margin-top:7px;font-size:9px;color:#8b8977}.life-meters b{font:14px Georgia,serif;color:#526d59;margin-left:4px}
+  .life-selected-actions{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}.life-selected-actions button{font-size:10px;padding:7px 9px}
+  .life-home-desk{display:grid;grid-template-columns:1.15fr 1fr;gap:20px}.life-home-desk h3{font-size:13px;font-weight:500;margin-bottom:9px}.life-event-line{font-size:11px;line-height:1.8;color:#667564;padding:5px 0;border-bottom:1px dashed #d8d3c2}
+  .life-room-list{display:flex;flex-wrap:wrap;gap:7px}.life-room-list .life-person{max-width:260px}
+  .life-map .eyebrow{font-size:8px;letter-spacing:2px}
+  @media(max-width:1350px){.life-person{min-width:100px}.life-selected-card{grid-template-columns:55px minmax(0,1fr)}.life-selected-portrait{width:52px;height:64px}.life-selected-actions{grid-column:2;justify-content:flex-start}}
+  @media(max-width:1050px){.life-room-grid{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));top:88px}.life-room{padding:6px}.life-room-people{gap:3px;padding-top:5px}.life-person{min-width:90px;padding:3px}.life-person-copy small{font-size:8px}.life-map-head h2{font-size:20px}.life-time-box{padding:6px 8px}}
+  `;
+  document.head.appendChild(style);
+ }
+ lifeAddStyle();
+
+const handlers={
   close,back:()=>{ui.modal=modalTrail.pop()||null;ui.lastFeedback='';if(ui.modal)renderModal();else close();},modal:(type,id)=>open(type,id),profile:id=>open('profile',id),profileTab:tab=>{ui.modal.tab=tab;ui.lastFeedback='';renderModal();},relations:group=>open('relations',null,{group}),relationFilter:group=>{ui.modal.group=group;renderModal();},pickerFilter:group=>{ui.modal.group=group;renderModal();},feed:k=>{ui.feed=k;render();},toggleFeed:()=>{ui.mobileFeed=!ui.mobileFeed;render();},tab:tab=>{ui.tab=tab;ui.selected=null;render();},quickTab:tab=>{close();ui.tab=tab;ui.selected=null;render();},clearSelection:()=>{ui.selected=null;render();},zoom:d=>{const v=$('map-viewport');if(!v)return;const old=ui.pan.z,z=Math.max(.07,Math.min(1.6,d<0?old*.8:old*1.25));ui.pan.x=v.clientWidth/2-(v.clientWidth/2-ui.pan.x)*z/old;ui.pan.y=v.clientHeight/2-(v.clientHeight/2-ui.pan.y)*z/old;ui.pan.z=z;transformMap();},recenter,overview,focusCountry,
   run:(method,args)=>{const allow=['aid','build','repayArrears','tax','train','recruit','forge','appoint','governor','caseAction','decide','diplomacy','exploreTile','examChoose','selectionChoose','selectionDismiss','selectionClose','incidentResolve','prepareDefense','dismissConsort','interact','gift','practice','agency','outing','childCare','succession','suppress'];if(allow.includes(method))act(method,args,()=>{if(method==='decide'){const story=s.stories.find(st=>st.id===args[0]);if(ui.modal?.type==='story')ui.modal={type:'storyHistory',id:story.id};}if(method==='incidentResolve'&&ui.modal?.type==='incident')close();if(method==='succession')close();});},
   
@@ -242,6 +492,14 @@ case'quickMenu':title=s.phase==='court'?'朝堂事务':'宫中事务';sub='按�
   endPhase:()=>{if(s.lost){open('settings');return;}if(s.phase==='court')act('endCourt',[],()=>{ui.tab='内';ui.selected=null;});else act('nextTurn',[],()=>{ui.tab='策';ui.selected=null;ui.mapReady=false;if(game.caseReports().length)ui.modal={type:'caseReports'};});},
   selectCountry:id=>{close();if(s.phase!=='court'){toast('请下月上朝时处理外交。');return;}ui.selected={kind:'country',id};render();},countryWar:id=>{const co=s.countries.find(c=>c.id===id);if(co?.war)act('diplomacy',[id,'peace']);else open('warConfirm',id);},warExecute:id=>act('diplomacy',[id,'war'],close),confirmCase:id=>open('caseConfirm',id),caseExecute:id=>act('caseAction',[id,'punish'],()=>{ui.modal={type:'cases'};}),caseInvestigate:id=>act('caseAction',[id,'investigate']),succession:id=>open('succession',id),export:exportSave,import:()=>$('import-file')?.click(),resetConfirm:()=>open('resetConfirm'),reset:()=>{try{localStorage.setItem(KEY+'-before-reset',JSON.stringify(s));}catch{}game=new LiangGame();s=game.s;ui.tab='策';ui.selected=null;ui.mapReady=false;ui.lastFeedback='';save();render();open('intro');}
  };
+
+ handlers.lifeSelect=id=>{ui.lifeSelected=id;ui.lifeRoomFilter='';render();};
+ handlers.lifeRoom=id=>{ui.lifeSelected=null;ui.lifeRoomFilter=id;render();};
+ handlers.lifeClear=()=>{ui.lifeSelected=null;ui.lifeRoomFilter='';render();};
+ handlers.lifeTalk=()=>{if(ui.lifeSelected)act('interact',[ui.lifeSelected,'chat']);};
+ handlers.lifeCare=()=>{if(ui.lifeSelected)act('interact',[ui.lifeSelected,'care']);};
+ handlers.lifeActivity=()=>{if(ui.lifeSelected)act('interact',[ui.lifeSelected,'activity']);};
+
  document.addEventListener('click',e=>{const b=e.target.closest('[data-do]');if(!b||b.disabled)return;const handler=handlers[b.dataset.do];if(handler)handler(...JSON.parse(b.dataset.args||'[]'));});
  document.addEventListener('keydown',e=>{if(e.key==='Escape'){close();return;}const el=e.target.closest?.('[data-zone]');if(el&&(e.key==='Enter'||e.key===' ')){e.preventDefault();selectZone(el);}if(e.key==='Tab'&&ui.modal){const all=Array.from($('modal-root').querySelectorAll('button:not([disabled]),input,select'));const a=all[0],b=all[all.length-1];if(e.shiftKey&&document.activeElement===a){e.preventDefault();b?.focus();}else if(!e.shiftKey&&document.activeElement===b){e.preventDefault();a?.focus();}}});
  document.addEventListener('click',e=>{if(e.target.classList.contains('overlay'))close();});
