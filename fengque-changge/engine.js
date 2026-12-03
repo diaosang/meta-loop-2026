@@ -794,7 +794,7 @@ const __interactBeforeNoChoice=LiangGame.prototype.interact;
 LiangGame.prototype.interact=function(id,kind){
  if(kind!=='chat')return __interactBeforeNoChoice.call(this,id,kind);
  const p=this.npc(id);if(!p||p.dead)return {ok:false,message:'此人无法召见。'};
- if((p.dialogueMemory||[]).some(m=>m.turn===this.s.turn))return {ok:false,message:'今日已经与此人闲谈过，改日再来吧。'};
+ if((p.dialogueMemory||[]).some(m=>m.turn===this.s.turn))return {ok:false,message:'本月已经与此人闲谈过，下月再来吧。'};
  const paid=this.spend({},'private');if(!paid.ok)return paid;
  this.s.acted[id+':chat']=true;const scene=this.createConversation(p,this.dialogueTier(p));
  p.dialogueSession=scene;p.chatCount=(p.chatCount||0)+1;
