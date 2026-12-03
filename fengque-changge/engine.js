@@ -678,14 +678,14 @@ LiangGame.prototype.autonomousLives = function(){
     let roll=this.rand()*total,chosen=actions[actions.length-1];
     for(const a of actions){roll-=a.weight;if(roll<=0){chosen=a;break;}}
     life.decision={turn:this.s.turn,action:chosen.id,label:chosen.label,reasons:chosen.reason,probability:chosen.weight/total};
-    const q=target;let line='';
+    const q=target,familyTarget=kin.length?this.pick(kin):null;let line='';
     switch(chosen.id){
       case'pursue': life.progress=this.clamp(life.progress+this.int(4,9)+t.ambition*.025);life.stress=this.clamp(life.stress+2);line=p.name+'为“'+life.goal+'”忙了一阵，把搁置许久的计划重新写了下来。';break;
       case'hobby': life.stress=this.clamp(life.stress-8);life.mood=this.clamp(life.mood+5);if(p.hobby==='骑射')p.military=this.clamp((p.military||0)+1);else if(p.hobby==='琴艺'||p.hobby==='花草')p.art=this.clamp((p.art||0)+1);else p.literature=this.clamp((p.literature||0)+1);line=p.name+'忙完手头的事，抽空'+({笔墨:'写了几页字',经史:'翻了半卷旧书',琴艺:'独自试了新曲',弈棋:'摆了一局棋',骑射:'去校场练了几箭',花草:'修剪了窗边花木',商道:'核了几笔旧账',小动物:'给院里的猫添了些吃食',戏曲:'听了一折旧戏',烹茶:'煮了一壶新茶'}[p.hobby]||'做了些喜欢的事')+'。';break;
       case'rest': life.stress=this.clamp(life.stress-12);life.mood=this.clamp(life.mood+4);line=p.name+'推掉一桩不急的邀约，在住处安静待了一日。';break;
       case'study': life.progress=this.clamp(life.progress+5);p.literature=this.clamp((p.literature||0)+1);line=p.name+'在书案前坐了大半日，把前几日没弄懂的问题重新查了一遍。';break;
       case'duty': life.progress=this.clamp(life.progress+4);life.stress=this.clamp(life.stress+3);if(p.admin!==undefined)p.admin=this.clamp(p.admin+1);line=p.name+'把手头差事逐件理清，最后一份文书送出去时，天已经暗了。';break;
-      case'family': if(q){this.changeBond(p.id,q.id,2,0,'亲属');line=p.name+'去看了家人'+q.name+'。本来只说坐一会儿，临走时又替对方把一件小事办妥了。';}break;
+      case'family': if(familyTarget){this.changeBond(p.id,familyTarget.id,2,0,'亲属');line=p.name+'去看了家人'+familyTarget.name+'。本来只说坐一会儿，临走时又替对方把一件小事办妥了。';}break;
       case'visit': if(q){this.changeBond(p.id,q.id,3,0,'相识');line=p.name+'去拜访'+q.name+'，谈起近况，散场时又多留了一会儿。';}break;
       case'letter': if(q){this.changeBond(p.id,q.id,2,0,'旧识');line=p.name+'给'+q.name+'写了一封信。信里说的都是近来琐事，真正想问的那句话，却在落笔前又删掉了。';}break;
       case'reconcile': if(q){this.changeBond(p.id,q.id,5,0,'和解中');line=p.name+'终于主动找'+q.name+'说了几句话。两人没有立刻和好，但僵着的场面松动了一些。';}break;
@@ -695,8 +695,13 @@ LiangGame.prototype.autonomousLives = function(){
     }
     if(!line)continue;
     if(life.lastAction===chosen.id)life.repeat++;else life.repeat=0;life.lastAction=chosen.id;
-    life.memories.unshift({turn:this.s.turn,text:line,action:chosen.id});life.memories=life.memories.slice(0,16);
+    const partner=chosen.id==='family'?familyTarget:(['visit','reconcile','argue','romance'].includes(chosen.id)?q:null);life.memories.unshift({turn:this.s.turn,text:line,action:chosen.id,target:partner?.id||(['letter','avoid'].includes(chosen.id)?q?.id:null),shared:!!partner,importance:['argue','reconcile','romance'].includes(chosen.id)?3:1});life.memories=life.memories.slice(0,16);
     this.record(p,line);
+    if(partner&&partner.id!==p.id){
+      const otherLife=this.ensureLifeProfile(partner);
+      const otherText=chosen.id==='argue'?p.name+'与'+partner.name+'因旧事起了争执，双方都没有立刻让步。':chosen.id==='reconcile'?p.name+'主动来谈旧事，两人总算把话说开了一些。':chosen.id==='romance'?p.name+'今日来访，两人比往常多说了几句话。':p.name+'今日去探望'+partner.name+'，临走前还替对方办妥了一件小事。';
+      otherLife.memories.unshift({turn:this.s.turn,text:otherText,action:'social',target:p.id,shared:true,importance:['argue','reconcile','romance'].includes(chosen.id)?3:1});otherLife.memories=otherLife.memories.slice(0,16);this.record(partner,otherText);
+    }
     if(this.rand()<.025)highlights.push(line);
   }
   for(const p of this.alive()){
@@ -717,3 +722,85 @@ LiangGame.prototype.nextTurn=function(){
   if(result&&result.ok)this.autonomousLives();
   return result;
 };
+
+
+/* 0.8.0 — NPC-led conversations: complete scenes, shared memories and natural endings. */
+LiangGame.prototype.conversationScenes=function(p){
+ const scripts={
+ xu:[
+  ['祖父的旧稿','书案旁的旧稿','内阁值房 · 午后','许知衡将案头一摞公文挪开，露出压在下面的一册旧稿。纸页边缘已经发黄，几处批注却仍然清楚。','“这是祖父留下的。小时候嫌他批注太多，读一页书，旁边能写半页话。如今再看，倒觉得那些话比正文还要紧。”','“这一句我从前一直不赞同。近来重新核过旧档，才发现是我当年看得太浅。”'],
+  ['书院旧友','一封旧友来信','内阁值房 · 傍晚','许知衡手边放着一封拆开的信，旁边压着一张未写完的回笺。','“书院里的一位旧友来信，说他如今在地方做县学教谕。信里抱怨学生难教，末了又说，还是愿意再教十年。”','“当年我们都觉得入仕才算有用。如今想来，各人能把一件事做好，也不坏。”']
+ ],
+ jiang:[
+  ['经筵讲义','讲义上的一处改动','崇文殿 · 午后','姜禹瀛把一册新修的讲义放在桌上，几页纸间夹着细窄的书签。','“这几页臣改了三遍。原先照着旧注讲，句句都没有错，可讲完之后，未必有人知道该怎么做。”','“臣如今愈发觉得，读书不难，难的是知道什么时候不能只照书上办。”'],
+  ['旧宅雨声','一场旧日的雨','含章殿外 · 雨后','雨刚停，檐角还在滴水。姜禹瀛站在廊下，看了一会儿庭中积水。','“臣年轻时住过一处旧宅，屋檐漏雨。每逢这样的天气，书案总要挪来挪去。”','“后来搬了许多次家，反倒记得那间最旧的屋子。人年纪大了，记性有时很不讲道理。”']
+ ],
+ xie:[
+  ['值房的白猫','又闯祸的白猫','东厂值房 · 午后','谢无咎倚着窗边，案卷上趴着一只白猫。猫尾巴压住半页纸，他也没急着赶。','“它今早把一整碟鱼干拖到了窗台上，自己倒只吃了一口。奴才问它为何挑食，它自然是不肯答的。”','“不过它近来认得路了。每日这个时辰都来，倒比有些人守时。”'],
+  ['宫门外的消息','一件尚未查实的小事','宫门值房 · 入夜','谢无咎今日没有带平日那副散漫神情，只将一张折得很小的纸收进袖中。','“外头有件小事，暂时还没有查实。奴才不愿拿半句风声来扰您，等查清楚了，再把前因后果一并送来。”','他停了一下，又恢复了笑意：“今日就不说这些了。值房那只猫倒是有了新本事，已经会自己推门。”']
+ ],
+ ye:[
+  ['叶令仪习字','小女儿寄来的字','户部值房 · 午后','叶承筠从袖中取出一张折得方方正正的纸。纸上只写了一个“叶”字，最后一笔拖出了格子。','“小女儿近来学写字，昨日非要把这张送来。夫人说不能夸得太早，免得她往后每回都只写一个字交差。”','“家中三个孩子，倒是她最不怕我。写坏了也敢送来，写好了更要追着人看。”'],
+  ['夫人的安排','叶家的家事','宫中廊下 · 日暮','叶承筠说起家中时，语气比议政时松快一些。他没有急着谈朝中事务。','“夫人近来把家中几处人事都重新排了。臣有时觉得她管得太细，她倒说，若真等出了纰漏再补，便晚了。”','“她说得有道理的时候不少，只是当面承认，总要费些工夫。”']
+ ],
+ 'ye-jin':[
+  ['母亲寄来的家书','母亲的家书','御花园 · 午后','叶锦把一封拆开的家书放在石桌上，信纸被仔细抚平，边角没有一点折痕。','“母亲来信了，问的还是衣裳够不够、宫里住得惯不惯。她总是这样，真正想问的话反倒不写在信上。”','“我回了好几句，说花开得好，说近来天气暖。至于别的……等下回再想想怎么写吧。”'],
+  ['妹妹的涂鸦','一张画得不太像的画','坤宁宫偏殿 · 午后','叶锦从书页里抽出一张小纸，上面画着两个人和一只圆滚滚的鸟，旁边歪歪扭扭写着他的名字。','“令仪寄来的。她说画的是我和兄长，可我怎么看都觉得，画里那个高个子把我画得太矮了。”','“我本来想回信说她画得不好，后来想想，还是夸一句吧。她大概等着呢。”']
+ ],
+ 'ye-zhen':[
+  ['叶锦的近况','一封写得很短的信','宫中书房 · 午后','叶桢将一封家书折好，收进袖中。信上的字迹工整，只是比往常短了许多。','“叶锦近来回信少了。我知道宫里有宫里的规矩，也不该事事过问，可他从小就不擅长把烦心事写出来。”','“我会再写一封。问得太紧，他又要嫌我多管闲事。”'],
+  ['兄弟小时候','小时候的旧事','宫中回廊 · 傍晚','叶桢经过回廊时停了一下，像是想起很久以前的事。','“小时候叶锦总跟在我后头。明明是他先闯祸，最后却总是我替他向母亲解释。”','“如今倒好，他在宫里，我在家中，各自都觉得对方不肯说实话。”']
+ ],
+ lu:[
+  ['受伤老兵','营里的老兵','兵营外 · 午后','陆景明刚从兵营回来，靴边还沾着泥。他把一张药钱清单放到桌上，最末一行被人添了几笔。','“上回受伤的老兵已经能下地了，就是走得慢。营里几个年轻的轮着替他搬饭，他嘴上嫌他们多事，饭却一口没落下。”','“军中总说伤好便归队，可有些人要先学会好好走路。这个也得算进军医的账里。”'],
+  ['校场的新兵','校场上的新面孔','西校场 · 午后','陆景明说起校场时，手指在桌面上敲了两下，像是在数人。','“新来的几个兵，力气倒不小，就是总想一上来便拉满弓。我让他们先练站姿，结果有人站了半个时辰，回去说腿比肩膀还疼。”','“年轻时我也这样。总觉得快些便是本事，后来才知道，能稳稳当当地做完一件事更难。”']
+ ],
+ pei:[
+  ['御史台的旧案','一份没有结清的旧卷','都察院值房 · 午后','裴照微带来一页旧案抄录，纸上只标了一个名字，旁边没有写结论。','“这案子当年没查完。臣重看时发现少问了一个人。如今再查，未必还能找到证人，但至少不该把疑点当作没有发生。”','“规矩若只用来约束别人，便算不得规矩。”'],
+  ['叔父旧事','不愿回避的家事','都察院外 · 雨后','裴照微今日没有带弹章，只在廊下站了一会儿。雨水顺着瓦当落下，地上积着一小片水。','“当年写那份结案文书的人，是臣的叔父。臣不愿替他遮掩，也不想因为是自家人，便先认定他有错。”','“所以才一直留着那份卷宗。若有一天查清了，至少能给当年的当事人一个交代。”']
+ ]
+ };
+ const hobbies={
+  琴艺:['新学的曲子','一支没练熟的曲子','偏厅 · 午后','琴案上放着一页新谱，末尾几处音符被反复圈了起来。','“这支曲子练了几日，偏偏最后两句总弹不顺。今日越想弹好，越容易错。”'],
+  笔墨:['一页旧字','写坏的一页字','书房 · 午后','案上摊着几张练字的纸，最上面一张被墨点染坏了。','“今日临帖时，发现自己总把同一个字写得太紧。越想改，落笔越不自然。”'],
+  经史:['一段旧注','读到一段旧注','书房 · 午后','他在书页边写了两行批注，旁边另抄着一段不同版本的注释。','“读到一段旧注，注书的人和原作者争了几百字。看着看着，倒觉得两边都有道理。”'],
+  骑射:['校场的新弓','校场送来的新弓','校场 · 午后','他提到新弓时，手指下意识比了个拉弦的动作。','“校场新送来一张弓，弓身比旧的轻，拉起来却更费劲。几个年轻人不服气，非要比试。”'],
+  商道:['铺子里的新账法','一间铺子的新账法','京城东市 · 午后','他拿出一张小小的账纸，上面分列着现银、赊账和货物损耗。','“城东有家铺子换了账法，把赊账和现银分开记。看着繁琐，月底倒省了不少争执。”'],
+  弈棋:['一盘残局','没有下完的残局','偏厅 · 午后','棋盘上还留着昨日那盘残局，黑白棋子都没有收起。','“看着像是只差一步，真落子时才发现前面有三处都走不通。”'],
+  花草:['窗下的新芽','窗下冒出的新芽','庭院 · 午后','窗下那盆花又冒了新芽。前几日还以为养不活，今日一看，倒是自己多操心了。','“养花有时也得忍住不管。我原想着把它挪到日头好的地方，园丁却说先别动。”'],
+  小动物:['廊下的小猫','廊下新来的小猫','回廊 · 午后','廊下有只小猫最近不怕人了。昨日还躲在柱子后，今日已经敢在门边睡觉。','“它起初见人就跑，后来发现没人赶它，便一天比一天大胆。”']
+ };
+ if(scripts[p.id])return scripts[p.id].map(s=>({topic:s[0],title:s[1],setting:s[2],paragraphs:[{kind:'stage',text:s[3]},{kind:'speech',text:s[4]},{kind:'speech',text:s[5]}]}));
+ const h=hobbies[p.hobby];if(h)return [{topic:h[0],title:h[1],setting:h[2],paragraphs:[{kind:'stage',text:h[3]},{kind:'speech',text:h[4]},{kind:'speech',text:'“日子大多是这样过的。真正记得住的，未必是什么大事。”'}]}];
+ return [{topic:'近日的见闻',title:'最近的一点见闻',setting:p.location||'宫中',paragraphs:[{kind:'stage',text:p.name+'今日没有急着谈公事，像是想起了一件寻常小事。'},{kind:'speech',text:'“近日遇见一件小事，让我想了好一会儿。说出来不算什么大事，只是一直没找到合适的时候提起。”'}]}];
+};
+LiangGame.prototype.lifeConversationScene=function(p,life){
+ const m=(life.memories||[]).find(x=>x.shared&&this.s.turn-(x.turn||0)<=1&&['family','visit','reconcile','argue','romance','social'].includes(x.action)&&x.target);
+ if(!m)return null;const other=this.npc(m.target);if(!other||other.dead)return null;
+ const topic=m.action==='argue'?'一桩不快':m.action==='reconcile'?'一次和解':m.action==='romance'?'近日的往来':m.action==='family'?'家中近况':'一位旧识';
+ const opening=m.action==='argue'?'“近来我和'+other.name+'有些不愉快。说到底也不是什么大事，只是有句话一直没能说开。”':m.action==='reconcile'?'“我前些日子找'+other.name+'说了说旧事。没有一下子和好，不过总算不像从前那样僵着了。”':m.action==='family'?'“前几日去看了'+other.name+'。原以为只坐一会儿，最后倒把家里的琐事说了许多。”':'“前些日子与'+other.name+'见了一面。本来只是问候几句，后来不知怎么，竟聊了很久。”';
+ const follow=m.action==='argue'?'“我还没想好要不要再提。若只是争个输赢，倒没什么意思；可若一直不说，也不见得就过去了。”':m.action==='reconcile'?'“有些关系不是一句话就能修好。至少这回，我们都愿意先听对方把话说完。”':'“我原以为没什么可说的，真坐下来才发现，平日里那些小事也值得记一记。”';
+ return {topic,title:m.action==='argue'?'还没说开的话':m.action==='family'?'家中近况':'近日的一次往来',setting:'近日 · 人物近况',source:'life',paragraphs:[{kind:'stage',text:'他今日提起了近来的一次往来。说起对方时，没有刻意避开，也没有把事情说得很重。'},{kind:'speech',text:opening},{kind:'speech',text:follow}]};
+};
+LiangGame.prototype.createConversation=function(p,tier){
+ const life=this.ensureLifeProfile(p),history=p.dialogueMemory||[],used=history.filter(m=>this.s.turn-(m.turn||0)<=2).map(m=>m.topic);
+ if(p.friend<=-60)return {topic:'君臣分寸',title:'一段简短的会面',setting:p.location||'宫中',paragraphs:[{kind:'stage',text:p.name+'听完来意，仍按礼数行礼，只是没有像从前那样多作停留。'},{kind:'speech',text:'“若是公事，臣会照章办妥。私下的闲话，今日便不多说了。”'}],turn:this.s.turn,status:'complete',tier};
+ if(life.stress>=90)return {topic:'手头事务',title:'暂时抽不开身',setting:p.location||'宫中',paragraphs:[{kind:'stage',text:p.name+'手边还有几件事情未处理完，见你到来，先将案上的纸收拢。'},{kind:'speech',text:'“今日手头实在有些忙乱，怕是不能好好说话。等事情理顺了，再来向您请安。”'}],turn:this.s.turn,status:'complete',tier};
+ const scenes=this.conversationScenes(p),dynamic=this.lifeConversationScene(p,life);let scene=dynamic&&!used.includes(dynamic.topic)?dynamic:null;
+ if(!scene){let candidates=scenes.filter(x=>!used.includes(x.topic));if(!candidates.length){const last=history.slice(-1)[0];candidates=scenes.filter(x=>x.topic!==last?.topic);}scene=this.pick(candidates.length?candidates:scenes);}
+ return {topic:scene.topic,title:scene.title,setting:scene.setting,paragraphs:scene.paragraphs,turn:this.s.turn,status:'complete',tier,source:scene.source||'authored'};
+};
+const __interactBeforeNoChoice=LiangGame.prototype.interact;
+LiangGame.prototype.interact=function(id,kind){
+ if(kind!=='chat')return __interactBeforeNoChoice.call(this,id,kind);
+ const p=this.npc(id);if(!p||p.dead)return {ok:false,message:'此人无法召见。'};
+ if((p.dialogueMemory||[]).some(m=>m.turn===this.s.turn))return {ok:false,message:'今日已经与此人闲谈过，改日再来吧。'};
+ const paid=this.spend({},'private');if(!paid.ok)return paid;
+ this.s.acted[id+':chat']=true;const scene=this.createConversation(p,this.dialogueTier(p));
+ p.dialogueSession=scene;p.chatCount=(p.chatCount||0)+1;
+ p.dialogueMemory=[...(p.dialogueMemory||[]),{turn:this.s.turn,topic:scene.topic,title:scene.title,source:scene.source||'authored'}].slice(-12);
+ this.ensureLifeProfile(p).lastConversationTurn=this.s.turn;
+ this.record(p,'与女帝闲谈，谈及'+scene.topic+'。');this.log('与'+p.name+'闲谈：'+scene.title+'。','action',id);
+ return {ok:true,message:p.name+'今日与你闲谈。',dialogue:{id}};
+};
+delete LiangGame.prototype.replyDialogue;
