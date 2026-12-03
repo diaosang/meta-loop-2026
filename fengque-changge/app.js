@@ -394,7 +394,7 @@ case'quickMenu':title=s.phase==='court'?'朝堂事务':'宫中事务';sub='按�
  function lifeMakeConversation(id){
   const p=game.npc(id);if(!p||!p.dialogueSession)return;
   const l=lifeEnsure(),m=l.people[id],place=lifeRoom(m.place),rows=LIFE_DIALOGUES[id]||[];
-  const eligible=rows.filter(row=>{try{return !row.when||row.when();}catch{return false;}});
+  const eligible=rows.filter(row=>{try{return !row.when||row.when({s,game});}catch{return false;}});
   let available=eligible.filter(row=>!m.usedDialogue.includes(row.id));
   if(!available.length){
    m.dialogueCycle=(m.dialogueCycle||0)+1;
