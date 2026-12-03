@@ -348,6 +348,7 @@ case'quickMenu':title=s.phase==='court'?'朝堂事务':'宫中事务';sub='按�
    if(!m.activity||m.activity==='在自己的住处处理日常琐事')m.activity=lifeActivity(p,0);
    if(!LIFE_ROOMS.some(r=>r.id===m.place))m.place=lifeInitialPlace(p);
   }
+  if(l.dialogueSetVersion!==2){for(const m of Object.values(l.people)){m.usedDialogue=[];m.dialogueCycle=0;}l.dialogueSetVersion=2;}
   return l;
  }
  function lifeRoom(id){return LIFE_ROOMS.find(r=>r.id===id)||LIFE_ROOMS[0];}
@@ -510,7 +511,7 @@ const handlers={
   
   story:id=>open('story',id),storyHistory:id=>open('storyHistory',id),constructionRegion:id=>{ui.modal.id=id;ui.lastFeedback='';renderModal();},picker:(mode,target)=>open('picker',null,{mode,target}),pickPerson:id=>{const m=ui.modal;if(m.mode==='office')act('appoint',[m.target,id]);else if(m.mode==='governor')act('governor',[m.target,id]);else if(m.mode==='gift')act('gift',[id,m.target],()=>{ui.modal={type:'treasures'};});else if(m.mode==='investigate')act('agency',['investigate',id]);else if(m.mode==='agency-appoint')act('agency',['appoint',id]);},tutorialDismiss:()=>{s.flags.tutorialDone=true;save();close();render();toast('已跳过，可在「玩法」重开。');},
   endPhase:()=>{if(s.lost){open('settings');return;}if(s.phase==='court')act('endCourt',[],()=>{ui.tab='内';ui.selected=null;});else act('nextTurn',[],()=>{ui.tab='策';ui.selected=null;ui.mapReady=false;if(game.caseReports().length)ui.modal={type:'caseReports'};});},
-  selectCountry:id=>{close();if(s.phase!=='court'){toast('请下月上朝时处理外交。');return;}ui.selected={kind:'country',id};render();},countryWar:id=>{const co=s.countries.find(c=>c.id===id);if(co?.war)act('diplomacy',[id,'peace']);else open('warConfirm',id);},warExecute:id=>act('diplomacy',[id,'war'],close),confirmCase:id=>open('caseConfirm',id),caseExecute:id=>act('caseAction',[id,'punish'],()=>{ui.modal={type:'cases'};}),caseInvestigate:id=>act('caseAction',[id,'investigate']),succession:id=>open('succession',id),export:exportSave,import:()=>$('import-file')?.click(),resetConfirm:()=>open('resetConfirm'),reset:()=>{try{localStorage.setItem(KEY+'-before-reset',JSON.stringify(s));}catch{}game=new LiangGame();s=game.s;ui.tab='策';ui.selected=null;ui.mapReady=false;ui.lastFeedback='';save();render();open('intro');}
+  selectCountry:id=>{close();if(s.phase!=='court'){toast('请下月上朝时处理外交。');return;}ui.selected={kind:'country',id};render();},countryWar:id=>{const co=s.countries.find(c=>c.id===id);if(co?.war)act('diplomacy',[id,'peace']);else open('warConfirm',id);},warExecute:id=>act('diplomacy',[id,'war'],close),confirmCase:id=>open('caseConfirm',id),caseExecute:id=>act('caseAction',[id,'punish'],()=>{ui.modal={type:'cases'};}),caseInvestigate:id=>act('caseAction',[id,'investigate']),succession:id=>open('succession',id),export:exportSave,import:()=>$('import-file')?.click(),resetConfirm:()=>open('resetConfirm'),reset:()=>{try{localStorage.setItem(KEY+'-before-reset',JSON.stringify(s));}catch{}game=new LiangGame();s=game.s;game.startStory('xu_rainletter');s.flags.narrativeRewriteV1=true;ui.tab='策';ui.selected=null;ui.mapReady=false;ui.lastFeedback='';save();render();open('intro');}
  };
 
  handlers.lifeSelect=id=>{ui.lifeSelected=id;ui.lifeRoomFilter='';render();};
