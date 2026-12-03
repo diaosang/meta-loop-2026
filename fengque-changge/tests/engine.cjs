@@ -52,30 +52,39 @@ test('monthly insolvency starts crisis and all new plots advance across months w
 test('monthly court incidents create pressure and can be resolved with one court action',()=>{const g=rich();g.rand=()=>0;month(g);const inc=g.readyIncidents()[0];assert(inc&&inc.kind==='incident'&&inc.choices.length===2);const ap=g.s.courtAP,st=g.s.stability;assert(g.incidentResolve(inc.id,0).ok);assert.equal(g.s.courtAP,ap-1);assert(inc.resolved);assert(g.s.stability!==st||g.s.money<1000000||g.s.grain<1000000);assert(Game.validate(g.s));});
 test('unhandled incident expires after two months and worsens local order',()=>{const g=rich();g.rand=()=>0;month(g);const inc=g.readyIncidents()[0],r=g.region(inc.targetRegion),st=g.s.stability,loyal=r.loyalty;month(g);month(g);assert(inc.resolved&&inc.expired);assert(g.s.stability<st);assert(r.loyalty<loyal);assert(Game.validate(g.s));});
 
-test('核心NPC有独立开场、可选回应并记录共同记忆',()=>{
- const ids=['xu','jiang','xie','ye','ye-jin','ye-zhen','lu','pei'],openers=[];
+test('核心NPC闲谈没有回答选项、不代替女帝发言，也不自动增加好感',()=>{
+ const ids=['xu','jiang','xie','ye','ye-jin','ye-zhen','lu','pei'],titles=[];
  for(const id of ids){
-  const g=rich();assert(g.endCourt().ok);const before=g.s.privateAP,res=g.interact(id,'chat'),p=g.npc(id);
-  assert(res.ok,id+' should start a conversation');assert.equal(p.dialogueSession.choices.length,3,id+' should offer three responses');
-  openers.push(res.message);assert(g.replyDialogue(id,1).ok,id+' should accept a response');
-  assert.equal(g.s.privateAP,before-1,'reply must not consume another action');
-  assert.equal(p.dialogueMemory.length,1,'chosen response should be remembered');
-  assert(Game.validate(g.s),'conversation state should remain save-valid');
+  const g=rich();assert(g.endCourt().ok);const before=g.s.privateAP,p=g.npc(id),friend=p.friend||0,res=g.interact(id,'chat');
+  assert(res.ok,id+' should start a conversation');const d=p.dialogueSession;
+  assert(Array.isArray(d.paragraphs)&&d.paragraphs.length>=2);
+  assert.equal(Object.prototype.hasOwnProperty.call(d,'choices'),false);
+  assert.equal(Object.prototype.hasOwnProperty.call(d,'selected'),false);
+  assert.equal(g.s.privateAP,before-1);assert.equal(p.friend||0,friend);
+  assert.equal(p.dialogueMemory.length,1);titles.push(d.title);assert(Game.validate(g.s));
  }
- assert.equal(new Set(openers).size,ids.length,'core NPC openings should sound distinct');
+ assert.equal(new Set(titles).size,ids.length);
+ assert.equal(typeof Game.prototype.replyDialogue,'undefined');
 });
-test('NPC can continue a recent topic and a response cannot be submitted twice',()=>{
- const g=rich();assert(g.endCourt().ok);
- const first=g.interact('ye-jin','chat'),p=g.npc('ye-jin');assert(first.ok);
- const topic=p.dialogueSession.choices.length&&p.dialogueSession.topic;
- assert(g.replyDialogue('ye-jin',2).ok);
- const memory=p.dialogueMemory.length,ap=g.s.privateAP;
- assert(!g.replyDialogue('ye-jin',2).ok);assert.equal(p.dialogueMemory.length,memory);
- const second=g.interact('ye-jin','chat');assert(second.ok);
- assert(second.message.includes(topic),'follow-up should recall the previous topic');
- assert.equal(g.s.privateAP,ap-1,'a new conversation costs one action');
- const legacy=JSON.parse(JSON.stringify(g.s)),legacyNPC=legacy.people.find(q=>q.id==='ye-jin');delete legacyNPC.dialogueMemory;delete legacyNPC.dialogueSession;
+test('连续闲谈避开刚聊过的话题，并禁止同一天重复刷同一人物',()=>{
+ const g=rich();assert(g.endCourt().ok);const p=g.npc('ye-jin');
+ assert(g.interact('ye-jin','chat').ok);const first=p.dialogueSession.topic;
+ assert(!g.interact('ye-jin','chat').ok);
+ assert(g.nextTurn().ok);assert(g.endCourt().ok);
+ assert(g.interact('ye-jin','chat').ok);assert.notEqual(p.dialogueSession.topic,first);
+});
+test('人物近期真实往来可以成为对话内容',()=>{
+ const g=rich();assert(g.endCourt().ok);const p=g.npc('ye-jin'),other=g.npc('ye-zhen'),life=g.ensureLifeProfile(p);
+ life.memories.unshift({turn:g.s.turn,action:'argue',target:other.id,text:'两人因旧事起了争执',shared:true,importance:3});
+ const scene=g.createConversation(p,g.dialogueTier(p));
+ assert.equal(scene.source,'life');assert(scene.topic.includes('不快'));
+ assert(scene.paragraphs.some(x=>x.text.includes(other.name)));
+});
+test('旧存档缺少新人物记忆字段仍能迁移',()=>{
+ const g=rich(),legacy=JSON.parse(JSON.stringify(g.s));
+ for(const p of legacy.people){delete p.dialogueMemory;delete p.dialogueSession;delete p.life;}
  const restored=new Game(legacy);assert(Game.validate(restored.s));
+ assert(g.ensureLifeProfile(restored.npc('ye-jin')));
 });
 
 console.log(`\n${count} meaningful engine checks passed.`);
