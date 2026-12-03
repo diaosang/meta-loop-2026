@@ -74,7 +74,7 @@ test('NPC can continue a recent topic and a response cannot be submitted twice',
  const second=g.interact('ye-jin','chat');assert(second.ok);
  assert(second.message.includes(topic),'follow-up should recall the previous topic');
  assert.equal(g.s.privateAP,ap-1,'a new conversation costs one action');
- const legacy=JSON.parse(JSON.stringify(g.s));delete p.dialogueMemory;
+ const legacy=JSON.parse(JSON.stringify(g.s)),legacyNPC=legacy.people.find(q=>q.id==='ye-jin');delete legacyNPC.dialogueMemory;delete legacyNPC.dialogueSession;
  const restored=new Game(legacy);assert(Game.validate(restored.s));
 });
 
